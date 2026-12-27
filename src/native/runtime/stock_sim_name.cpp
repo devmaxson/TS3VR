@@ -1131,6 +1131,7 @@ static int service_owned_options() {
     const auto default_pulse=existing_static_address(base,type,"DefaultMarkerPulse");
     const auto grabs=existing_static_address(base,type,"DirectGrabs");
     const auto default_grabs=existing_static_address(base,type,"DefaultDirectGrabs");
+    const auto tilt=existing_static_address(base,type,"WristAngle"),default_tilt=existing_static_address(base,type,"DefaultWristAngle");
     const auto anchor=existing_static_address(base,type,"PieAnchor"),size=existing_static_address(base,type,"PieSize");
     const auto stick=existing_static_address(base,type,"PieStick"),default_stick=existing_static_address(base,type,"DefaultPieStick");
     const auto default_anchor=existing_static_address(base,type,"DefaultPieAnchor"),default_size=existing_static_address(base,type,"DefaultPieSize");
@@ -1139,7 +1140,8 @@ static int service_owned_options() {
     bool ok=true;
     if (op==2) {
         selected={int(word(fields[0])),int(word(fields[1])),int(word(fields[2])),int(word(fields[3])),0,int(word(fields[5])),int(word(fields[12])),int(word(fields[13])),pulse?int(word(pulse)):selected.marker_pulse,
-            grabs?int(word(grabs)):selected.direct_grabs,anchor?int(word(anchor)):selected.pie_anchor,size?int(word(size)):selected.pie_size,stick?int(word(stick)):selected.pie_stick};
+            grabs?int(word(grabs)):selected.direct_grabs,anchor?int(word(anchor)):selected.pie_anchor,size?int(word(size)):selected.pie_size,stick?int(word(stick)):selected.pie_stick,
+            tilt?int(word(tilt)):selected.wrist_angle};
         ok=vr_options_exchange(2,selected);
     }
     if (!vr_options_exchange(0,selected) || !vr_options_exchange(1,defaults)) return -1;
@@ -1151,6 +1153,8 @@ static int service_owned_options() {
     if(grabs)InterlockedExchange(reinterpret_cast<volatile LONG*>(grabs),selected.direct_grabs);
     if(default_grabs)InterlockedExchange(reinterpret_cast<volatile LONG*>(default_grabs),defaults.direct_grabs);
     if(default_pulse)InterlockedExchange(reinterpret_cast<volatile LONG*>(default_pulse),defaults.marker_pulse);
+    if(tilt)InterlockedExchange(reinterpret_cast<volatile LONG*>(tilt),selected.wrist_angle);
+    if(default_tilt)InterlockedExchange(reinterpret_cast<volatile LONG*>(default_tilt),defaults.wrist_angle);
     if(stick)InterlockedExchange(reinterpret_cast<volatile LONG*>(stick),selected.pie_stick);
     if(default_stick)InterlockedExchange(reinterpret_cast<volatile LONG*>(default_stick),defaults.pie_stick);
     if(anchor)InterlockedExchange(reinterpret_cast<volatile LONG*>(anchor),selected.pie_anchor);

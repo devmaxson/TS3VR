@@ -75,6 +75,7 @@ GodPickResult native_press_hit{};
 ControllerHand hover_hand = ControllerHand::None;
 std::atomic<uint32_t> tooltip_ray_owner{0};std::atomic<unsigned> tooltip_profile{4};ULONGLONG touch_hover_clear_at=0;
 std::atomic<uint32_t> puck_hover{0};
+std::atomic<bool> world_beam_visible{true};
 ControllerHand right_mouse_owner = ControllerHand::None;
 ControllerHand next_secondary_owner = ControllerHand::Left;
 std::array<float, kControllerInteractionHandCount> previous_pointer_x{};
@@ -217,6 +218,7 @@ bool activate_hand_surface(uint32_t control,float x,float y,uint32_t hand) {
     const bool mode_button=control>=0x8FEFFA02u&&control<=0x8FEFFA04u;
     const bool drag=(control==kStudioViewport||(control>=0x54535080u && control<=0x5453509fu)||mode_button||control==kHandSimDetailBody||hand_interaction_queue_tile(control)||
         town_placement_control(control)) && hand<2;
+    god_camera_button(control,GetTickCount64());
     const bool sent=set_cursor_client(x,y,false) && (drag?send_mouse_flag(MOUSEEVENTF_LEFTDOWN):send_primary_click());
     if(sent&&drag)left_mouse_down=true;
     if(sent && sim_category_id(control) && sim_browser_layer==SimBrowserLayer::Categories) {
@@ -1010,6 +1012,7 @@ void controller_input_adapter_configure(bool value, HWND window) {
 }
 
 uint32_t controller_input_adapter_puck_hover() { return puck_hover.load(); }
+bool controller_world_beam_visible(){return world_beam_visible.load(std::memory_order_relaxed);}
 
 uint64_t controller_input_adapter_live_pinch(){return live_pinch_id.load();}
 bool controller_input_adapter_physical_tool(unsigned hand){return hand<2 && physical_tool_hand.load()==hand;}
@@ -1267,6 +1270,14 @@ void controller_input_adapter_tick() {
         cancel_cas_grab();town_wrist_press={};town_locations_open=false;
         frontend_controller_tick(snapshot,current_surface);return;
     }
+    // Visibility only. Soft trigger travel wakes the pointer before the
+    // click threshold. Never eat the first click or cancel physical grips.
+    static WorldRayTimer idle;
+    bool engaged = new_world || interaction_state.reference_space_generation != snapshot.reference_space_generation || stock_pie_transaction_active ||
+        stock_ui_transaction_active || stock_tool_transaction_active || left_mouse_down || right_mouse_down;
+    for(const auto& hand : snapshot.hands)
+        engaged |= hand.trigger_active && (hand.trigger_pressed || hand.trigger_value > .08f);
+    world_beam_visible.store(idle.visible(now_ms,engaged),std::memory_order_relaxed);
     const GodReservationSampleScope god_reservation_sample(snapshot);
     static uint64_t independent_sequence=0;
     const auto opened_sequence=stock_independent_window_open_sequence.load();
@@ -2859,7 +2870,8 @@ void controller_input_adapter_tick() {
     uint32_t secondary_count = 0;
     ControllerHand secondary_hand = ControllerHand::None;
     for (uint32_t index = 0; index < kControllerInteractionHandCount; ++index) {
-        if (output.hands[index].secondary.pressed) {
+        if (output.hands[index].secondary.pressed && secondary_ui_target(spatial_ui_control[index]) &&
+            spatial_ui_control[index]!=kHandSimHudOpen) {
             ++secondary_count;
             secondary_hand = static_cast<ControllerHand>(index);
         }
@@ -2872,6 +2884,9 @@ void controller_input_adapter_tick() {
                 ? ControllerHand::Right : ControllerHand::Left;
         }
         const uint32_t index = static_cast<uint32_t>(secondary_hand);
+        if(input.hands[index].pointer_valid && input.session_focused &&
+           spatial_ui_control[index]>=0x54534801u && spatial_ui_control[index]<=0x54534808u)
+            god_camera_button(spatial_ui_control[index],GetTickCount64());
         if (input.hands[index].pointer_valid && input.session_focused && spatial_ui_control[index]!=kHandSimHudOpen &&
             set_cursor_client(input.hands[index].pointer_x, input.hands[index].pointer_y) &&
             send_mouse_flag(MOUSEEVENTF_RIGHTDOWN)) {
@@ -2885,7 +2900,8 @@ void controller_input_adapter_tick() {
             !input.session_focused || !input.sample_complete || reference_space_changed ||
             output.interaction_active ||
             !input.hands[index].active || !input.hands[index].tracking_valid ||
-            !input.hands[index].pointer_valid || !input.hands[index].secondary.active;
+            !input.hands[index].pointer_valid || !input.hands[index].secondary.active ||
+            !secondary_ui_target(spatial_ui_control[index]) || spatial_ui_control[index]==kHandSimHudOpen;
         if (owner_invalid || output.hands[index].secondary.released) {
             send_mouse_flag(MOUSEEVENTF_RIGHTUP);
             right_mouse_down = false;

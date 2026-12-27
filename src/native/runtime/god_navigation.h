@@ -69,6 +69,10 @@ struct GodNavigation {
     float span_heading=0;
     bool span_heading_valid=false;
     UiQuat start_rotation{};UiVec velocity{};
+    // Last physical head translation in navigation coordinates, including
+    // yaw and world scale. Never carry this across a new game / world.
+    UiVec physical_offset{};
+    UiVec physical_back{0,0,1};
     uint64_t generation=~0ull;
 };
 // Translate only a measured, deliberate change during the corresponding
@@ -121,6 +125,44 @@ inline bool god_navigation_release_observed(const GodNavigation& n,const OpenXRC
 bool controller_god_reservation_for_sample(const OpenXRControllerSnapshot& sample);
 inline float god_deadzone(float value){return std::abs(value)<.20f?0:std::copysign((std::abs(value)-.20f)/.80f,value);}
 inline UiVec god_rotate(float yaw,UiVec v){return ui_rotate(ui_euler(0,yaw,0),v);}
+inline void god_recenter_in_place(GodNavigation& nav,uint64_t generation){
+    nav.offset=nav.offset+nav.physical_offset;
+    nav.physical_offset={};
+    nav.physical_back=god_rotate(nav.yaw,{0,0,1});
+    nav.owner=nav.second=nav.pending=-1;
+    nav.continuous_turn=false;
+    nav.scale_pivot_valid=nav.span_heading_valid=false;
+    nav.velocity=nav.translation_assist={};
+    nav.released=nav.stick_released={false,false};
+    nav.generation=generation;
+}
+// Bind to the actual button press, before dispatching Stock input. The
+// native camera callback can run before the first new puck is drawn.
+inline std::atomic<uint64_t> god_mode_guard_until{0},god_portrait_until{0};
+inline std::atomic<bool> god_construction_active{false};
+// Do not consume the return edge on temporary missing UI frames.
+inline bool god_return_to_live(bool& was_building,bool mode_visible,bool building) {
+    if(!mode_visible)return false;
+    const bool returned=was_building && !building;
+    was_building=building;
+    return returned;
+}
+inline void god_camera_button(uint32_t control,uint64_t now){
+    if(control>=0x8feffa02u && control<=0x8feffa04u){
+        god_portrait_until=0;
+        god_mode_guard_until=now+1800;
+    }else if((control>=0x54534801u && control<=0x54534808u) || control==0x54535076u){
+        god_mode_guard_until=0;
+        god_portrait_until=now+1500;
+    }
+}
+inline UiVec god_focus_adjustment(UiVec back,UiVec direction){
+    const float range=std::hypot(direction.x,direction.z);
+    const float horizontal=std::hypot(back.x,back.z);
+    if(!(horizontal>.1f && range>.05f && std::isfinite(range)))return {};
+    return {direction.x+back.x*range/horizontal,0,direction.z+back.z*range/horizontal};
+}
+
 // Twist of the relative rotation about gravity, not Euler yaw of a controller
 // forward vector. That vector becomes singular when the controller points up.
 inline float god_grip_twist(UiQuat start,UiQuat current){

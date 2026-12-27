@@ -23,7 +23,7 @@ bool valid(const Options& v) {
         (v.smooth == 0 || v.smooth == 1) && (v.rate == 45 || v.rate == 90 || v.rate == 135) &&
         (v.marker_pulse == 0 || v.marker_pulse == 1) && valid_direct_grabs(v.direct_grabs) &&
         (v.pie_anchor==0||v.pie_anchor==1) && (v.pie_stick==0||v.pie_stick==1) &&
-        (v.pie_size==75||v.pie_size==85||v.pie_size==100||v.pie_size==115);
+        valid_wrist_angle(v.wrist_angle) && (v.pie_size==92||v.pie_size==75||v.pie_size==85||v.pie_size==100||v.pie_size==115);
 }
 std::filesystem::path file;
 std::mutex settings_mutex;
@@ -31,7 +31,7 @@ Options factory{}, current{};
 std::atomic<bool> pending{false};
 std::atomic<unsigned> direct_grabs{GrabAll};
 std::atomic<bool> marker_pulse_enabled{true},pie_at_target{false},pie_stick{false};
-std::atomic<int> pie_size_percent{100};
+std::atomic<int> pie_size_percent{92};
 bool recenter_pending = false;
 bool* mirror_target = nullptr;
 float* scale_target = nullptr;
@@ -66,6 +66,7 @@ bool save(const Options& v) {
     ok = ok && put(L"Controls",L"Mirrored",v.mirrored) &&
          put(L"Controls",L"DirectGrabs",v.direct_grabs) &&
          put(L"Interface",L"HandScalePercent",v.scale) &&
+         put(L"Interface",L"WristAngle",v.wrist_angle) &&
          put(L"Interface",L"PieStick",v.pie_stick) &&
          put(L"Interface",L"PieAnchor",v.pie_anchor) && put(L"Interface",L"PieSizePercent",v.pie_size) &&
          put(L"Interface",L"SpecialMarkerPulse",v.marker_pulse) && put(L"Navigation",L"SnapTurnDegrees",v.turn) &&
@@ -88,6 +89,7 @@ void apply() {
     marker_pulse_enabled.store(current.marker_pulse != 0, std::memory_order_relaxed);
     pie_stick.store(current.pie_stick==1,std::memory_order_relaxed);
     pie_at_target.store(current.pie_anchor==1,std::memory_order_relaxed);
+    hand_panel_tilt_degrees.store(current.wrist_angle,std::memory_order_relaxed);
     pie_size_percent.store(current.pie_size,std::memory_order_relaxed);
     if (recenter_pending) god_navigation_reset_requested = true;
     recenter_pending = false;
@@ -126,8 +128,10 @@ void vr_settings_load(bool& mirrored,float& scale) {
     current.marker_pulse = read(L"Interface",L"SpecialMarkerPulse",factory.marker_pulse)==0?0:1;
     current.pie_stick=read(L"Interface",L"PieStick",0)==1?1:0;
     current.pie_anchor=read(L"Interface",L"PieAnchor",0)==1?1:0;
-    const int pie=read(L"Interface",L"PieSizePercent",100);
-    if(pie==75||pie==85||pie==100||pie==115)current.pie_size=pie;
+    const int tilt=read(L"Interface",L"WristAngle",0);
+    if(valid_wrist_angle(tilt))current.wrist_angle=tilt;
+    const int pie=read(L"Interface",L"PieSizePercent",factory.pie_size);
+    if(pie==92||pie==75||pie==85||pie==100||pie==115)current.pie_size=pie;
     current.mirrored = read(L"Controls",L"Mirrored",factory.mirrored)!=0;
     int size = read(L"Interface",L"HandScalePercent",factory.scale);
     if (size>=35 && size<=250) current.scale=size;

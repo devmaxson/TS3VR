@@ -1,4 +1,5 @@
 #pragma once
+#include <atomic>
 
 namespace ts3vr {
 // Only the start of a direct finger pickup is optional. A held transaction
@@ -13,7 +14,11 @@ constexpr bool direct_object_enabled(unsigned mask, unsigned mode) {
         (mode == 2 || mode == 3) && (mask & GrabBuildBuyObjects) != 0;
 }
 unsigned vr_direct_grabs();
-struct VrOptions { int mirrored, scale, turn, eye, session_eye, recenter, smooth, rate; int marker_pulse=1; int direct_grabs=GrabAll; int pie_anchor=0, pie_size=100, pie_stick=0; };
+struct VrOptions { int mirrored, scale, turn, eye, session_eye, recenter, smooth, rate; int marker_pulse=1; int direct_grabs=GrabAll; int pie_anchor=0, pie_size=92, pie_stick=0, wrist_angle=0; };
+inline std::atomic<int> hand_panel_tilt_degrees{0};
+constexpr bool valid_wrist_angle(int degrees) {
+    return degrees >= -20 && degrees <= 20 && degrees % 5 == 0;
+}
 int vr_eye_profile_percent();
 bool vr_pie_at_target();
 bool vr_pie_stick();

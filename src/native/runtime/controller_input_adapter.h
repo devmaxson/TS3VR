@@ -9,6 +9,7 @@
 #include <cstddef>
 
 namespace ts3vr {
+bool controller_world_beam_visible();
 
 // Opt-in B3 adapter. When disabled or when OpenXR/controller state is invalid,
 // it performs no input injection and leaves Sims' mouse/keyboard path alone.

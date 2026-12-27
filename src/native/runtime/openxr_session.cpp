@@ -1495,7 +1495,12 @@ bool begin_render_frame() {
     if (reference_space_change_pending &&
         frame_state.predictedDisplayTime >= pending_reference_space_change_time) {
         reference_space_change_pending = false;
-        ++reference_space_generation;
+        {
+            // An old pair must never become the first pose of the new space.
+            std::lock_guard<std::mutex> publish(publishedViewMutex);
+            latest_render_views_valid=false;
+            ++reference_space_generation;
+        }
         Log::instance().write(
             "xr-session", "local reference space change applied generation=" +
             std::to_string(reference_space_generation));

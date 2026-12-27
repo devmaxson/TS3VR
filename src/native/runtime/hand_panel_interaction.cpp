@@ -1,3 +1,4 @@
+#include "vr_settings.h"
 #include "ensure_directory.h"
 #include "panel_cost.h"
 #include "sim_grip_presence.h"
@@ -286,8 +287,14 @@ void hand_panel_publish(const std::array<UiPanel,4>& next,const std::vector<UiEl
         p.valid=p.input_enabled&&(next[i].valid||p.detached);
         if(!p.valid)p.locked_at=p.unlocked_at=0;
         for(unsigned hand=0;hand<2;++hand){p.back[hand]=next[i].back[hand];
-            if(i<2)p.palm[hand]=hand_panel_inside(p.back[hand]);
+            if(i<2){
+                const int angle=hand_ui_calibration_edit().active?0:hand_panel_tilt_degrees.load();
+                p.palm[hand]=wrist_panel_angle(hand_panel_inside(p.back[hand]),hand,angle);
+                p.back[hand]=wrist_panel_angle(p.back[hand],hand,angle);
+            }
             p.back_valid[hand]=next[i].back_valid[hand];}
+        if(i==0 && !hand_ui_calibration_edit().active)
+            p.dock=wrist_panel_angle(p.dock,p.hand,hand_panel_tilt_degrees.load());
         p.contour=next[i].contour;
         p.left=next[i].left;p.right=next[i].right;p.bottom=next[i].bottom;p.top=next[i].top;p.opacity=next[i].opacity;if(!initialized[i]&&next[i].valid){p.pose=p.dock;p.scale=p.dock_scale;
             if(hand_panel_personal_role(i) && i==3){
@@ -419,8 +426,9 @@ void hand_panel_publish_personal(unsigned slot,const UiPanel& next,bool reanchor
                 pose.p=pose.p+ui_rotate(pose.q,{-.04012f*p.scale,y,0});
                 return pose;
             };
-            p.back[side]=queue_pose(next.back[side],false);
-            p.palm[side]=queue_pose(hand_panel_inside(next.back[side]),true);
+            const int angle=hand_ui_calibration_edit().active?0:hand_panel_tilt_degrees.load();
+            p.back[side]=queue_pose(wrist_panel_angle(next.back[side],side,angle),false);
+            p.palm[side]=queue_pose(wrist_panel_angle(hand_panel_inside(next.back[side]),side,angle),true);
         }
         if(queue_follows_clock && p.owner<0 && panels[0].valid){
             const auto& clock=panels[0];

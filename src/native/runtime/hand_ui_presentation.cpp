@@ -499,7 +499,8 @@ IDirect3DTexture9* intro_card_texture(IDirect3DDevice9* device,const IntroCard& 
         };
         const float top=measure(c.title,31);
         const auto layout=layout_lesson(c,padding+top,limit,measure);
-        h=layout.height;
+        h=c.gesture==20 ? std::max<float>(475.f,layout.height) : layout.height;
+        const float inset=(h-layout.height)*.5f;
         if(h>limit || layout.rows[0].height<=4)return nullptr;
         if(skin.entry_controls){
             // Preserve the stock corners and alpha shadow as the localized copy wraps.
@@ -519,10 +520,10 @@ IDirect3DTexture9* intro_card_texture(IDirect3DDevice9* device,const IntroCard& 
                     float(stock_intro_top),104.f,104.f,UnitPixel);
             }
         }else live_plate(g,{3,3,w-6,h-6},32,live_ink(248,253,255),live_ink(199,225,249),live_ink(110,151,204));
-        if(top>0)live_label(g,c.title,{left,padding,column,top},31,live_ink(33,86,158));
+        if(top>0)live_label(g,c.title,{left,padding+inset,column,top},31,live_ink(33,86,158));
         SolidBrush ink(live_ink(42,76,173));
         Font body(family,layout.px,style,UnitPixel);
-        float y=padding+top;
+        float y=padding+inset+top;
         for(unsigned i=0;i<layout.count;++i){
             const auto& part=layout.rows[i];
             g.DrawString(part.text.c_str(),INT(part.text.size()),&body,RectF(left,y,column,part.height),&format,&ink);

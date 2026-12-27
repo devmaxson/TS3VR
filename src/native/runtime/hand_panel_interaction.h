@@ -268,6 +268,12 @@ inline UiPose hand_panel_inside(UiPose back){
     // the finger axis so turning the wrist over keeps the labels upright.
     return {back.p+ui_rotate(back.q,{0,0,-.086f}),ui_mul(back.q,{1,0,0,0})};
 }
+// Both sides keep their original centre. The local X axis follows the
+// fingers. Positive angles turn the normal towards the fingertips.
+inline UiPose wrist_panel_angle(UiPose face,unsigned side,int degrees){
+    if(degrees)face.q=ui_mul(face.q,ui_euler(0,side?-float(degrees):float(degrees),0));
+    return face;
+}
 inline bool hand_panel_front(UiPose face,UiVec head){
     const auto to_eye=ui_rotate(ui_inverse(face.q),head-face.p);
     return to_eye.z>.26f*ui_length(to_eye);

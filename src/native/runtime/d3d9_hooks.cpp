@@ -3555,6 +3555,9 @@ bool build_stock_hmd_lot_interest(
             if(!god_lod_interest_local_valid){
                 if(!std::isfinite(local_x)||!std::isfinite(local_y)||!std::isfinite(local_z))return false;
                 god_lod_interest_local={local_x,local_y,local_z};
+                // The normal controller can report +230 continuously, even
+                // while idle. The settled anchor owns its original offset
+                // until a real focus or world transition replaces it.
                 god_lod_interest_local_valid=true;
             }
             // Cache coordinates, never a world point, Lot, renderer or resource.
@@ -3581,6 +3584,22 @@ bool build_stock_hmd_lot_interest(
         return false;
     }
 
+    static const bool trace_interest=[](){
+        wchar_t value[4]{};
+        return DWORD(0) && value[0]==L'1';
+    }();
+    if(trace_interest){
+        static std::atomic<uint64_t> last{};
+        const auto now=GetTickCount64();
+        auto prev=last.load();
+        if(now-prev>=1500 && last.compare_exchange_strong(prev,now)){
+            std::ostringstream s;
+            s<<"frame="<<presents.load()<<" origin="<<hmd_transform.value[3][0]<<','<<hmd_transform.value[3][1]<<','<<hmd_transform.value[3][2]
+             <<" interest="<<interest.x<<','<<interest.y<<','<<interest.z<<" offset="<<local_x<<','<<local_y<<','<<local_z
+             <<" native="<<delta_x<<','<<delta_y<<','<<delta_z<<" src="<<interest_source;
+            Log::instance().write("camera-interest",s.str());
+        }
+    }
     static std::atomic<bool> first_mapping_logged{false};
     if (!first_mapping_logged.exchange(true)) {
         const float nominal_focus = *reinterpret_cast<const float*>(
@@ -3628,6 +3647,7 @@ void consume_stock_camera_context_request() {
         stock_context_request = {};
     }
     if (!request.tick || GetTickCount64() - request.tick > 2000 ||
+        god_construction_active.load() || GetTickCount64()<god_portrait_until.load() || GetTickCount64()<god_mode_guard_until.load() ||
         stock_world_presentation() != StockWorldPresentation::InWorld ||
         request.generation != openxr_session_get_reference_space_generation() ||
         stock_camera_controller_mode_guard() != 0 || stock_camera_map_view_state() != 0) return;
@@ -3677,7 +3697,8 @@ void publish_god_stock_camera_context() {
 
     if (stock_presentation_state != StockWorldPresentation::InWorld ||
         !god_navigation_enabled() || !god_navigation_ready ||
-        !god_stock_context_pending ||
+        !god_stock_context_pending || god_construction_active.load() || GetTickCount64()<god_mode_guard_until.load() ||
+        GetTickCount64()<god_portrait_until.load() ||
         GetTickCount64() - god_stock_context_motion_tick < 150) return;
     {
         std::lock_guard<std::mutex> guard(god_navigation_mutex);
@@ -12397,7 +12418,7 @@ bool extract_perspective_planes(const float values[16],float& near_plane,float& 
 // exists. Personal panels continue using their independent metre-space depth.
 bool draw_depth_world_info_ray(IDirect3DDevice9* device,const OpenXREyeRenderView& view,unsigned eye_index,
         IDirect3DSurface9* target,IDirect3DSurface9* depth,float near_plane,float far_plane){
-    if(!god_navigation_enabled()||hand_ui_calibration_edit().active||
+    if(!controller_world_beam_visible()||!god_navigation_enabled()||hand_ui_calibration_edit().active||
        !(near_plane>0&&far_plane>near_plane)||!depth)return false;
     const unsigned h=hand_panel_ray_hand();OpenXRControllerSnapshot s{};
     if(h>=2||sim_grip_holds(h)||hand_panel_physical_grip(h)||controller_input_adapter_physical_tool(h)||!openxr_session_get_latest_controller_snapshot(&s)||!s.session_focused||!s.hands[h].aim.position_tracked||
@@ -12758,6 +12779,7 @@ void draw_hand_interaction_feedback(IDirect3DDevice9* device,const OpenXREyeRend
                 god_navigation.owner==int(h)||god_navigation.second==int(h)||
                 controller_input_adapter_cas_grab_pose(snapshot.reference_space_generation).owner==int(h)||
                 controller_input_adapter_cas_grab_pose(snapshot.reference_space_generation).second==int(h))continue;
+        if(!c.active && !c.debug_rays && !right_stick_ray_active() && !controller_world_beam_visible())continue;
         auto pointer=hand_panel_pointers()[h];bool show=pointer.valid&&hand_panel_ray_visible(h),world_target=false;
         bool category_target=false;
         const bool personal_target=pointer.panel_id>=0&&pointer.panel;
@@ -12969,6 +12991,21 @@ bool render_hand_ui_overlay(
     const bool construction=mode_hand_present && std::any_of(resolved_widgets.begin(),resolved_widgets.end(),[](const auto& w){
         return (w.spec->control_id==0x8FEFFA02 || w.spec->control_id==0x8FEFFA03) && w.visible && w.presentation.selected;
     });
+    bool previously_building=god_construction_active.load(std::memory_order_relaxed);
+    const bool returned_to_live=god_return_to_live(previously_building,mode_hand_present,construction);
+    god_construction_active.store(previously_building,std::memory_order_relaxed);
+    if(returned_to_live && god_navigation_enabled() && god_navigation_ready &&
+       stock_presentation_state==StockWorldPresentation::InWorld){
+        // Build/Buy legitimately selects the home lot. Stock can leave that
+        // lot active on return even if the HMD was over a different block.
+        // Re-use the single original controller request after the transition.
+        // Never set the active lot or move the detached eye to the home lot.
+        std::lock_guard<std::mutex> guard(god_navigation_mutex);
+        if(god_navigation_anchor_valid && GetTickCount64()>=god_portrait_until.load()){
+            god_stock_context_pending=true;
+            god_stock_context_motion_tick=GetTickCount64();
+        }
+    }
     if(construction)for(auto& widget:resolved_widgets){
         const auto id=widget.spec->control_id;
         if(id>=0x47E97A01 && id<=0x47E97A05)widget.visible=false;
@@ -13217,9 +13254,9 @@ bool render_hand_ui_overlay(
         }
     }
     if(copy.gesture==13)copy.phase=unsigned(GetTickCount64()/160)%8;
-    const auto entry_hover=controller_input_adapter_puck_hover();
+    // Stock updates these same labels on hover. Keep the card, padding and
+    // movement hint mounted across all two or three available choices.
     const bool entry_help=actions && !intro.library && !lesson_present.load() &&
-        entry_hover!=entry_create && entry_hover!=entry_move && entry_hover!=entry_choose &&
         !intro.greeting_title.empty() && !intro.greeting_body.empty() && !intro.move_hint.empty();
     if(entry_help){
         copy={intro.greeting_title,intro.greeting_body+L"\n\n"+intro.move_hint,false,0};
@@ -13837,7 +13874,8 @@ bool render_hand_ui_overlay(
     hand_panel_publish_personal(hand_panel_lesson,lesson_layout,true);
     hand_panel_update(snapshot,(controller_input_adapter_get_pie_presentation_state(&active_pie)&&active_pie.active)||
         god_navigation_input_owned||sim_grip_reserves_input()||cas_grab_owned,cas_stage?HandPanelScope::Cas:stock_flow_input.load()?HandPanelScope::Entry:editor?HandPanelScope::Town:HandPanelScope::Gameplay,pinch_target_in_hand);
-    if(!cas_stage&&god_navigation_enabled()&&stereo_reference_pose_valid&&stereo_spatial_gameplay_latched){
+    if(!cas_stage&&god_navigation_enabled()&&stereo_reference_pose_valid&&stereo_spatial_gameplay_latched &&
+       stereo_reference_space_generation==snapshot.reference_space_generation){
         god_navigation_ready=true;
         auto navigation_snapshot=snapshot;
         const auto inverse_reference=inverse_rigid_matrix(stereo_reference_center);
@@ -13900,6 +13938,9 @@ bool render_hand_ui_overlay(
                 d.x*anchor.value[0][1]+d.y*anchor.value[1][1]+d.z*anchor.value[2][1],
                 d.x*anchor.value[0][2]+d.y*anchor.value[1][2]+d.z*anchor.value[2][2]};
         };
+        const auto physical=relative_point({head.x,head.y,head.z});
+        god_navigation.physical_offset=god_rotate(god_navigation.yaw,physical)*world_per_meter;
+        god_navigation.physical_back=god_rotate(god_navigation.yaw,local_gaze)*-1.f;
         const auto zero=relative_point({});
         const auto t=god_navigation.offset;
         grip_space.origin=UiVec{anchor.value[3][0]+t.x*anchor.value[0][0]+t.y*anchor.value[1][0]+t.z*anchor.value[2][0],
@@ -17334,6 +17375,7 @@ void update_stock_world_lifetime() {
         initial_stock_anchor={};
         god_navigation_ready=false;
         god_navigation_input_owned=false;
+        god_construction_active=false;
         god_stock_context_pending=false;
     }
     cancel_stock_focus_context();
@@ -17433,6 +17475,36 @@ void __fastcall hook_stock_frame_render(void* frame_owner, void*) {
     CameraMatrixDiagnostics::begin(presents.load(),stock_lod_capture_name);
     CameraMatrixDiagnostics::record(*reinterpret_cast<void**>(static_cast<unsigned char*>(frame_owner)+0x24),1,-1,true,active_d3d9_device);
 
+    const auto space_epoch=openxr_session_get_reference_space_generation();
+    if(stereo_reference_pose_valid && god_navigation_enabled() && !cas_stage &&
+       stereo_reference_space_generation!=space_epoch){
+        OpenXREyeRenderView current[2]{};
+        if(openxr_session_get_latest_views(current) &&
+           space_epoch==openxr_session_get_reference_space_generation()){
+            auto neutral=center_pose_matrix(current);
+            const float yaw=std::atan2(neutral.value[0][2],neutral.value[2][2]);
+            const float cs=std::cos(yaw),sn=std::sin(yaw);
+            neutral.value[0][0]=cs;neutral.value[0][1]=0;neutral.value[0][2]=sn;
+            neutral.value[1][0]=0;neutral.value[1][1]=1;neutral.value[1][2]=0;
+            neutral.value[2][0]=-sn;neutral.value[2][1]=0;neutral.value[2][2]=cs;
+            if(std::isfinite(cs) && std::isfinite(neutral.value[0][3]) &&
+               std::isfinite(neutral.value[1][3]) && std::isfinite(neutral.value[2][3])){
+                std::lock_guard<std::mutex> guard(god_navigation_mutex);
+                if(god_navigation_anchor_valid){
+                    god_recenter_in_place(god_navigation,space_epoch);
+                    god_navigation_input_owned=false;god_single_grip=-1;
+                    // A change of reference space is not a locomotion
+                    // gesture. Do not interrupt an active Stock focus or
+                    // send an old target after the origin changes.
+                }
+                stereo_reference_center=neutral;
+                stereo_reference_space_generation=space_epoch;
+                stereo_projection_correction_count=0;
+                stereo_eye_correction_frame=UINT64_MAX;
+                Log::instance().write("god-reference","new local reference preserved world centre");
+            }
+        }
+    }
     SimsCameraTransform source_focus_transform{};
     if(!cas_stage && read_stock_render_transform(*reinterpret_cast<void**>(static_cast<unsigned char*>(frame_owner)+0x24),source_focus_transform))
         update_stock_focus_context(source_focus_transform);
@@ -20959,6 +21031,7 @@ HRESULT STDMETHODCALLTYPE hook_present(
                         }
                         god_navigation_input_owned=false;
                         god_navigation_ready=false;
+                        god_construction_active=false;
                         god_stock_context_pending=false;
                         const char* owner=playflow?"PlayFlowState":town_editor?"EditTownState":create_a_sim?"CASFullModeState":
                             leaving_entry?"InWorldState from PlayFlow":"frontend";
@@ -22119,6 +22192,11 @@ struct ScopedGripProjection {
             // The city LOD uses c180..183 / c184 and c188..191 / c192
             // for clip and actor rows. Both still require the held root below.
             case 0x0a89f238ed4579adull: reg=180;break;
+            // Other actor materials in the normal near view: c188..191
+            // write o0.xyzw, c192..194 carry the matching rigid root.
+            case 0x75f51eed40e9ec47ull:
+            case 0x8ddaafa68bfa22e5ull:
+            case 0x14fdcb816c46d029ull:
             case 0xdcedf77622400db1ull:
             case 0xab38a73070378739ull: reg=188;break;
             default:return;

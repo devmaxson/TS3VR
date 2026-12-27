@@ -7,6 +7,20 @@ namespace ts3vr {
 constexpr uint32_t kControllerInteractionHandCount = 2;
 constexpr uint32_t kControllerInteractionMaxSectors = 12;
 
+// Stock interprets a secondary click over terrain as "move camera here".
+// Preserve right-click actions on actual UI controls, never map markers.
+constexpr bool secondary_ui_target(uint32_t surface) {
+    return surface != 0 && (surface & 0xffff0000u) != 0x57490000u;
+}
+
+struct WorldRayTimer {
+    uint64_t last = 0;
+    bool visible(uint64_t now, bool engaged) {
+        if (!last || engaged || now < last) last = now;
+        return now - last < 6000;
+    }
+};
+
 enum class ControllerHand : uint8_t {
     Left = 0,
     Right = 1,

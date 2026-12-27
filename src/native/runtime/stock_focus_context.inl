@@ -10,6 +10,9 @@ struct StockFocusContext {
     ULONGLONG tick=0,motion_tick=0;
     SimsVector3 last_position{};
     unsigned stable=0;
+    bool portrait=false;
+    UiVec back{};
+
 };
 std::mutex stock_focus_context_mutex;
 StockFocusContext stock_focus_context;
@@ -17,17 +20,30 @@ uint64_t stock_focus_sequence=0;
 void cancel_stock_focus_context(){
     std::lock_guard<std::mutex> lock(stock_focus_context_mutex);stock_focus_context={};
 }
+bool suppress_automatic_stock_focus(){
+    return god_construction_active.load() || GetTickCount64()<god_mode_guard_until.load() ||
+           sim_grip_holds(0) || sim_grip_holds(1);
+}
 void begin_stock_focus_context(void* controller){
-    if(!stock_focus_context_enabled()||god_stock_context_dispatch_active||
+    if(!stock_focus_context_enabled()||god_stock_context_dispatch_active||suppress_automatic_stock_focus()||
        stock_world_presentation()!=StockWorldPresentation::InWorld||
        !stereo_spatial_gameplay_latched||!god_navigation_ready||
        stock_camera_controller_mode_guard()!=0||stock_camera_map_view_state()!=0)return;
     ULONGLONG motion=0;
+    UiVec back{};
     {std::lock_guard<std::mutex> lock(god_navigation_mutex);
      if(!god_navigation_anchor_valid||god_navigation.owner>=0||god_navigation.second>=0)return;
-     motion=god_stock_context_motion_tick;}
+     motion=god_stock_context_motion_tick;back=god_navigation.physical_back;}
     std::lock_guard<std::mutex> lock(stock_focus_context_mutex);
     stock_focus_context={controller,++stock_focus_sequence,openxr_session_get_reference_space_generation(),~uint64_t{},GetTickCount64(),motion};
+    stock_focus_context.portrait=stock_focus_context.tick<god_portrait_until.load();
+    stock_focus_context.back=back;
+    // A previous grip no longer owns the target once an explicit
+    // request has arrived. Cancel only that gesture's pending handoff.
+    {
+        std::lock_guard<std::mutex> guard(god_navigation_mutex);
+        if(motion==god_stock_context_motion_tick)god_stock_context_pending=false;
+    }
     if(stock_focus_sequence<=64)Log::instance().write("stock-focus-context",
         "begin sequence="+std::to_string(stock_focus_sequence)+" original-controller-request; own-God-dispatch=false; preserve original interpolation");
 }
@@ -63,7 +79,7 @@ void update_stock_focus_context(const SimsCameraTransform& source){
     std::lock_guard<std::mutex> focus_lock(stock_focus_context_mutex);
     auto& event=stock_focus_context;if(!event.tick)return;
     const auto now=GetTickCount64();
-    if(now-event.tick>60000||
+    if(suppress_automatic_stock_focus()||now-event.tick>60000||
        stock_camera_controller_mode_guard()!=0||stock_camera_map_view_state()!=0){event={};return;}
     bool interpolating=false;
     if(!stock_focus_lerp_state(event.controller,interpolating)){event={};return;}
@@ -85,7 +101,21 @@ void update_stock_focus_context(const SimsCameraTransform& source){
             std::to_string(generation)+" same-original-controller; manual-authority-clear");
     }
     UiVec offset{};
-    const auto local=god_navigation.offset;
+    // Stock supplies a camera position for its own heading. On a portrait
+    // request keep its orbit radius and height, but face the target from
+    // the user's heading. Include the tracked head at the actual VR scale.
+    UiVec local=god_navigation.offset;
+    UiVec adjust{};
+    if(event.portrait && have_target){
+        const UiVec delta{target.x-position.x,target.y-position.y,target.z-position.z};
+        const auto axis=[](unsigned row,UiVec d){
+            const auto* a=god_navigation_anchor.value[row];
+            return a[0]*d.x+a[1]*d.y+a[2]*d.z;
+        };
+        adjust=god_focus_adjustment(event.back,{axis(0,delta),delta.y,axis(2,delta)});
+        const float u=std::min(1.f,float(now-event.tick)/300.f);
+        local=local+(god_navigation.physical_offset-adjust)*(u*u*(3.f-2.f*u));
+    }
     offset.x=local.x*god_navigation_anchor.value[0][0]+local.y*god_navigation_anchor.value[1][0]+local.z*god_navigation_anchor.value[2][0];
     offset.y=local.x*god_navigation_anchor.value[0][1]+local.y*god_navigation_anchor.value[1][1]+local.z*god_navigation_anchor.value[2][1];
     offset.z=local.x*god_navigation_anchor.value[0][2]+local.y*god_navigation_anchor.value[1][2]+local.z*god_navigation_anchor.value[2][2];
@@ -98,15 +128,15 @@ void update_stock_focus_context(const SimsCameraTransform& source){
         event.stable=!interpolating&&dx*dx+dy*dy+dz*dz<.000001f?event.stable+1:0;
         event.last_position={source.value[3][0],source.value[3][1],source.value[3][2]};event.last_present=presents.load();
     }
-    if(event.stable>=3&&now-event.tick>=150){
+    if(event.stable>=3&&now-event.tick>=(event.portrait?300u:150u)){
         if(have_target){
             const UiVec d{target.x-position.x,target.y-position.y,target.z-position.z};
             UiVec local_target{d.x*god_navigation_anchor.value[0][0]+d.y*god_navigation_anchor.value[0][1]+d.z*god_navigation_anchor.value[0][2],d.y,
                 d.x*god_navigation_anchor.value[2][0]+d.y*god_navigation_anchor.value[2][1]+d.z*god_navigation_anchor.value[2][2]};
-            god_stock_target_offset=god_rotate(-god_navigation.yaw,local_target);
+            god_stock_target_offset=god_rotate(-god_navigation.yaw,local_target-adjust);
         }
         god_lod_interest_local_valid=false;
-        if(event.sequence<=64){std::ostringstream line;line<<"complete sequence="<<event.sequence<<" source="<<source.value[3][0]<<','<<source.value[3][1]<<','<<source.value[3][2]<<" unchanged-yaw="<<god_navigation.yaw<<" scale="<<god_navigation.scale<<" stock-interpolators-idle=true no-Stock-write";Log::instance().write("stock-focus-context",line.str());}
+        if(event.sequence<=64){std::ostringstream line;line<<"complete sequence="<<event.sequence<<" portrait="<<event.portrait<<" delta="<<adjust.x<<","<<adjust.z<<" source="<<source.value[3][0]<<','<<source.value[3][1]<<','<<source.value[3][2]<<" unchanged-yaw="<<god_navigation.yaw<<" scale="<<god_navigation.scale<<" stock-interpolators-idle=true no-Stock-write";Log::instance().write("stock-focus-context",line.str());}
         event={};
     }
 }
