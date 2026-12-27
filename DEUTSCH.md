@@ -33,6 +33,7 @@ Bei einer zu schmalen Auflösung bietet das Setup die automatische Anpassung an 
 | Panel fixieren und lösen | Halte den Rand eines frei schwebenden Panels mit einer Hand und halte den Trigger gedrückt. Gold zeigt die Fixierung an. Beim Lösen leuchtet der Rand kurz grün. |
 | Welt bewegen und skalieren | Halte abseits der Fenster eine Grifftaste gedrückt und bewege die Hand. Mit beiden Grifftasten kannst du die Ansicht drehen. Ziehe die Hände auseinander, um näher heranzuzoomen. |
 | Warteschlange mitnehmen | Nimm die Zeitsteuerung von der Hand. Die Warteschlange folgt ihr, auch wenn erst beim Verschieben eine Aktion hinzukommt. Du kannst sie auch einzeln abnehmen. |
+| Optionenmenü öffnen | Bewege den rechten Stick nach links. Beim Vive-Controller berührst du die linke Seite des rechten Touchpads. |
 | Aktion wählen | Halte den Trigger gedrückt, zeige auf die Aktion im Kreismenü und lass den Trigger los. |
 | Mit dem Stick auswählen | Aktiviere in den **VR-Optionen** beim **Kreismenü** die Einstellung **Mit Stick**. Drücke kurz den Trigger. Wähle die Aktion mit dem Stick oder Touchpad desselben Controllers und drücke erneut den Trigger. |
 
@@ -45,6 +46,12 @@ Neue Städte, Tutorial und Tiergestaltung sind noch in der Erprobung. Lass das S
 ## Reparatur, Entfernung und Hilfe
 
 Schließe das Spiel und öffne das Setup erneut. **Reparieren** stellt fehlende Komponenten wieder her. **Mod entfernen** entfernt TS3VR. Mit dem Häkchen „Auch meine VR-Einstellungen entfernen“ kannst du deine Panelpositionen, Steuerungs- und VR-Grafikeinstellungen zurücksetzen. Standardmäßig bleiben sie für eine spätere Neuinstallation erhalten. Die Tutorialeinstellungen des Grundspiels bleiben in beiden Fällen bestehen. Die lokalen Protokolle bleiben verfügbar.
+
+### Bericht finden
+
+Wähle im Setup **Bericht ansehen**. Liegt ein Bericht vor, findest du die Datei `TS3VR-Support.txt` über **Datei im Ordner zeigen**. Es wird nichts automatisch gesendet.
+
+### Bei Problemen
 
 Eine fremde `d3d9.dll` im Spielordner wird geschützt. Überschreibe keine fremden Dateien und tausche keine Spiel-EXE aus. Bei Problemen helfen die Spielversion, der Vertriebsweg und eine kurze Beschreibung. Stelle keine Protokolle, privaten Pfade, Spielstände oder ungeschwärzten Bildschirmfotos in öffentliche GitHub-Issues.
 

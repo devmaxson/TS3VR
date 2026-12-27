@@ -43,7 +43,7 @@ To update, repair or remove TS3VR, close the game and run setup again. You can k
 | Find your controls | Turn your left palm towards you for household controls, wishes and modes. Turn it over for time, funds and queued actions. |
 | Move a panel | Grip its edge, move it and let go. Bring it back to your hand to dock it. A shared queue follows the time controls. You can move the queue separately. |
 | Lock or unlock a panel | Hold the edge of a floating panel and hold the trigger. The edge turns gold when locked and briefly flashes green when unlocked. |
-| Open the options menu | Move the right stick to the left. |
+| Open the options menu | Move the right stick to the left. On a Vive wand, touch the left side of the right trackpad. |
 | Use the pie menu | Hold the trigger, point at an action and release it. With **Use stick** enabled in **VR Options**, tap the trigger, choose an action with the same controller’s stick or touchpad and tap the trigger again. |
 
 ## Bugs and feedback
@@ -54,7 +54,11 @@ To update, repair or remove TS3VR, close the game and run setup again. You can k
 
 Include the mod version, game build, headset, runtime and the steps that reproduce the problem. Tell us what you expected and what happened. Check screenshots for identifying details before sharing them.
 
-TS3VR writes a local support report. You can view it from setup. Keep reports, file paths and saved games out of public issues. Nothing is sent automatically. See [Privacy](PRIVACY.md) and [Security](SECURITY.md).
+### Find your support report
+
+In setup, select **View report**. If a report is available, select **Show file in folder** to find `TS3VR-Support.txt`.
+
+Keep reports, file paths and saved games out of public issues. Nothing is sent automatically. See [Privacy](PRIVACY.md) and [Security](SECURITY.md).
 
 Happy Simming!
 
