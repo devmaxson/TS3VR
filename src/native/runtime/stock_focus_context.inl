@@ -11,8 +11,7 @@ struct StockFocusContext {
     SimsVector3 last_position{};
     unsigned stable=0;
     bool portrait=false;
-    UiVec back{};
-
+    UiVec back{},physical{};
 };
 std::mutex stock_focus_context_mutex;
 StockFocusContext stock_focus_context;
@@ -30,14 +29,16 @@ void begin_stock_focus_context(void* controller){
        !stereo_spatial_gameplay_latched||!god_navigation_ready||
        stock_camera_controller_mode_guard()!=0||stock_camera_map_view_state()!=0)return;
     ULONGLONG motion=0;
-    UiVec back{};
+    UiVec back{},physical{};
     {std::lock_guard<std::mutex> lock(god_navigation_mutex);
      if(!god_navigation_anchor_valid||god_navigation.owner>=0||god_navigation.second>=0)return;
-     motion=god_stock_context_motion_tick;back=god_navigation.physical_back;}
+     motion=god_stock_context_motion_tick;back=god_navigation.physical_back;
+     physical=god_navigation.physical_offset;}
     std::lock_guard<std::mutex> lock(stock_focus_context_mutex);
     stock_focus_context={controller,++stock_focus_sequence,openxr_session_get_reference_space_generation(),~uint64_t{},GetTickCount64(),motion};
     stock_focus_context.portrait=stock_focus_context.tick<god_portrait_until.load();
     stock_focus_context.back=back;
+    stock_focus_context.physical=physical;
     // A previous grip no longer owns the target once an explicit
     // request has arrived. Cancel only that gesture's pending handoff.
     {
@@ -96,25 +97,29 @@ void update_stock_focus_context(const SimsCameraTransform& source){
     const auto generation=openxr_session_get_reference_space_generation();
     if(event.generation!=generation){
         event.generation=generation;event.stable=0;event.last_present=~uint64_t{};
+        event.back=god_navigation.physical_back;
+        event.physical=god_navigation.physical_offset;
         if(event.sequence<=64)Log::instance().write("stock-focus-context",
             "rebase sequence="+std::to_string(event.sequence)+" reference-generation="+
             std::to_string(generation)+" same-original-controller; manual-authority-clear");
     }
     UiVec offset{};
-    // Stock supplies a camera position for its own heading. On a portrait
-    // request keep its orbit radius and height, but face the target from
-    // the user's heading. Include the tracked head at the actual VR scale.
+    // A native focus can also arrive without a portrait click. Translate
+    // its original orbit once using the pose at the request. Leaving the
+    // head free to move during the flight preserves positional tracking.
     UiVec local=god_navigation.offset;
     UiVec adjust{};
-    if(event.portrait && have_target){
+    if(have_target){
         const UiVec delta{target.x-position.x,target.y-position.y,target.z-position.z};
         const auto axis=[](unsigned row,UiVec d){
             const auto* a=god_navigation_anchor.value[row];
             return a[0]*d.x+a[1]*d.y+a[2]*d.z;
         };
-        adjust=god_focus_adjustment(event.back,{axis(0,delta),delta.y,axis(2,delta)});
-        const float u=std::min(1.f,float(now-event.tick)/300.f);
-        local=local+(god_navigation.physical_offset-adjust)*(u*u*(3.f-2.f*u));
+        const UiVec direction{axis(0,delta),delta.y,axis(2,delta)};
+        const auto focus=god_focus_placement(event.back,direction,event.physical);
+        adjust=direction-focus.target_from_eye;
+        const float u=std::min(1.f,float(now-event.tick)/(event.portrait?300.f:150.f));
+        local=local-focus.anchor_delta*(u*u*(3.f-2.f*u));
     }
     offset.x=local.x*god_navigation_anchor.value[0][0]+local.y*god_navigation_anchor.value[1][0]+local.z*god_navigation_anchor.value[2][0];
     offset.y=local.x*god_navigation_anchor.value[0][1]+local.y*god_navigation_anchor.value[1][1]+local.z*god_navigation_anchor.value[2][1];

@@ -163,6 +163,18 @@ inline UiVec god_focus_adjustment(UiVec back,UiVec direction){
     return {direction.x+back.x*range/horizontal,0,direction.z+back.z*range/horizontal};
 }
 
+// Shared by the first household view and finite native focus requests.
+// All vectors are in the same level navigation basis, in world units.
+// Subtract the tracked eye midpoint once. Both eyes still get their own
+// live transformation after placement. Never force the user's pitch.
+struct GodFocusPlacement {
+    UiVec anchor_delta{}, target_from_eye{};
+};
+inline GodFocusPlacement god_focus_placement(UiVec back,UiVec direction,UiVec physical){
+    const auto radial=god_focus_adjustment(back,direction);
+    return {radial-physical,direction-radial};
+}
+
 // Twist of the relative rotation about gravity, not Euler yaw of a controller
 // forward vector. That vector becomes singular when the controller points up.
 inline float god_grip_twist(UiQuat start,UiQuat current){

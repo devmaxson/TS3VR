@@ -1277,7 +1277,6 @@ void controller_input_adapter_tick() {
         stock_ui_transaction_active || stock_tool_transaction_active || left_mouse_down || right_mouse_down;
     for(const auto& hand : snapshot.hands)
         engaged |= hand.trigger_active && (hand.trigger_pressed || hand.trigger_value > .08f);
-    world_beam_visible.store(idle.visible(now_ms,engaged),std::memory_order_relaxed);
     const GodReservationSampleScope god_reservation_sample(snapshot);
     static uint64_t independent_sequence=0;
     const auto opened_sequence=stock_independent_window_open_sequence.load();
@@ -2129,6 +2128,19 @@ void controller_input_adapter_tick() {
     uint64_t hover_object=0;
     if(!stock_pie_transaction_active&&pick_request.active&&god_stock_pick_matches(native_hit,stock_hit,now_ms)&&
        (stock_hit.type==2||stock_hit.type==9)&&stock_hit.id&&stock_hit.id!=UINT64_MAX)hover_object=stock_hit.id;
+    // Resolve the current ray first. A ground intersection is not a hover.
+    // An idle ray must also reappear on a target without a trigger edge.
+    const auto beam_hand=hand_panel_ray_hand();
+    if(input.session_focused && input.sample_complete && !reference_space_changed && beam_hand<2){
+        const auto& pointing=input.hands[beam_hand];
+        const auto& panel=hand_panel_pointers()[beam_hand];
+        const auto ui=spatial_ui_control[beam_hand];
+        const bool aimed=pointing.pointer_valid && ui && ui!=kStudioViewport;
+        const bool frame=panel.valid && panel.panel && !panel.physical_near;
+        const bool object=hover_object && pick_request.hand==beam_hand && native_hit.hand==beam_hand;
+        engaged |= pointing.tracking_valid && (aimed || frame || object || god_world_info_hover.load()!=0);
+    }
+    world_beam_visible.store(idle.visible(now_ms,engaged),std::memory_order_relaxed);
     StockPresentationReceipt receipt{};
     if(stock_presentation_tick(hover_object,hand_panel_take_close(),receipt)){
         hand_panel_save_context(receipt.current,receipt.saved,receipt.save_sequence,receipt.world_session);

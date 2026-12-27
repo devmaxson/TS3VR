@@ -128,21 +128,25 @@ void locate_frontend_panel(const OpenXREyeRenderView* views, OpenXRInputSurface&
             " generation="+std::to_string(generation));
     }
     // Rotate the room around the current eye midpoint, never the tracked poses.
-    // A held stick must centre again after the pointer leaves the screen.
+    // A centred stick arms even while pointing. A deflection on the screen
+    // stays consumed until neutral. When control passes from left to right,
+    // wait for the right ray sample before deciding whether the stick can turn.
     OpenXRControllerSnapshot input{};
     const auto tick=GetTickCount64();
     const float dt=room.turn_tick?std::min(.05f,float(tick-room.turn_tick)*.001f):0.f;
     room.turn_tick=tick;
-    float u=0,v=0;
+    float u=0,v=0;unsigned pointer_hand=0;
     const auto& right=input.hands[1];
-    if(presenting_stock_loading || frontend_loading_available() ||
+    if(presenting_stock_loading || (room.source_was_loading && frontend_loading_available()) ||
        !openxr_session_get_latest_controller_snapshot(&input) || !input.session_focused ||
        !input.sample_complete || input.reference_space_generation!=generation ||
        !right.stick_active || !right.active || !right.aim.orientation_tracked ||
-       controller_input_adapter_frontend_pointer(u,v,nullptr) ||
        right.trigger_pressed || input.hands[0].trigger_pressed)
         room.turn_armed=false;
     else if(std::abs(right.stick_x)<.2f && std::abs(right.stick_y)<.4f)room.turn_armed=true;
+    else if(controller_input_adapter_frontend_pointer(u,v,&pointer_hand)){
+        if(pointer_hand==1)room.turn_armed=false;
+    }
     else if(room.turn_armed && std::abs(right.stick_x)>std::abs(right.stick_y) &&
             std::abs(right.stick_x)>(god_smooth_turn?.20f:.70f)){
         const float amount=god_smooth_turn?god_deadzone(right.stick_x)*float(god_turn_rate)*dt:

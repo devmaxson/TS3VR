@@ -59,6 +59,16 @@ struct UiPanel {
     float curve_width=0,curve_center=0;
     bool valid=false,detached=false,docking=false,placing=false;UiPose placement;float opacity=1;int owner=-1,second=-1;
     bool input_enabled=true;
+    // In panel metres, before personal scaling. A visible corner action
+    // must win over the resize/grab rim for both hands.
+    struct CornerAction {
+        float from_right=0,from_bottom=0,half=0;
+        bool contains(float x,float y,float right,float bottom,float scale) const {
+            return half>0 && scale>0 &&
+                std::abs(x-(right-from_right)*scale)<=half*scale &&
+                std::abs(y-(bottom+from_bottom)*scale)<=half*scale;
+        }
+    } action;
     std::shared_ptr<const PanelContour> contour;
     uint64_t locked_at=0,unlocked_at=0; // Transient feedback follows the panel.
 };
@@ -298,6 +308,12 @@ inline UiQuat hand_panel_heading(UiQuat view){
     const auto right=ui_rotate(view,{1,0,0});
     const float yaw=std::hypot(f.x,f.z)>.001f?std::atan2(-f.x,-f.z):std::atan2(-right.z,right.x);
     return ui_axis_rotation({0,1,0},yaw);
+}
+inline constexpr float lesson_eye_height=-.09161953f,lesson_eye_depth=.67546797f;
+inline UiPose hand_panel_lesson_pose(UiPose head,float y=lesson_eye_height,float depth=lesson_eye_depth){
+    // Use the viewer's heading at open, never a tilted controller or the
+    // azimuth from a previous session. The card stays put while reading.
+    return ui_compose({head.p,hand_panel_heading(head.q)},{{0,y,-depth},{}});
 }
 inline UiPose hand_panel_default_pose(UiPose head,UiPose local){
     return ui_compose({head.p,hand_panel_heading(head.q)},local);

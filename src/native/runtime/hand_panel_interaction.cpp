@@ -107,11 +107,22 @@ void restore_panel(unsigned id){
     if(hand_panel_back_slot(id) && !v.detached){p.dock_hand=v.dock_hand;p.palm_side=v.palm_side;p.scale=p.dock_scale=v.scale;}
     p.detached=v.detached;p.curvature=v.curve;p.pinned=v.detached&&v.session_lock;
     if(p.detached){p.pose=ui_compose(room_origin,v.relative);p.scale=v.scale;}
+    if(id==hand_panel_lesson && !p.pinned){
+        // Older calibration also stored the lateral offset and rotation.
+        const float depth=-v.relative.p.z;
+        p.pose=depth>=.30f && depth<=3.f && std::abs(v.relative.p.y)<1.5f
+            ?hand_panel_lesson_pose(personal_head,v.relative.p.y,depth)
+            :hand_panel_lesson_pose(personal_head);
+    }
     customized[id]=true;
 }
-void remember_panel(const UiPanel& p,StoredPanel& v){
+void remember_panel(const UiPanel& p,StoredPanel& v,bool reading=false){
     v={true,p.detached,p.placing?p.placement:p.pose,p.scale,p.curvature};
-    v.relative=ui_relative(room_origin,v.relative);v.dock_hand=p.dock_hand;v.palm_side=p.palm_side;
+    if(reading && !p.pinned){
+        const auto offset=v.relative.p-personal_head.p;
+        v.relative={{0,offset.y,-std::hypot(offset.x,offset.z)},{}};
+    }else v.relative=ui_relative(room_origin,v.relative);
+    v.dock_hand=p.dock_hand;v.palm_side=p.palm_side;
     // A trip to the other editor must not silently unfasten the original
     // workspace. Locks are session-local and never enter a save file.
     v.session_lock=p.pinned;
@@ -126,7 +137,7 @@ void save_panels(unsigned slot=hand_panel_count){PanelCost cost(PanelCostId::Sav
         remember_panel(panels[slot],stored[5]);
         initialized[5]=customized[5]=false;
     }else if(slot==hand_panel_queue||slot==hand_panel_keyboard||slot==hand_panel_lesson||slot==6)
-        remember_panel(panels[slot],stored[slot]);
+        remember_panel(panels[slot],stored[slot],slot==hand_panel_lesson);
     else if(slot>=hand_panel_editor_first&&slot<hand_panel_count){
         auto* entry=editor_stored_panel(editor_workspace,slot,panels[slot].entry_choices);
         if(!entry)return;
@@ -165,6 +176,7 @@ bool inside(const UiPanel& p,float x,float y,float margin=0){
     return hit.inside || hit.squared*p.scale*p.scale<=margin*margin;
 }
 bool on_rim(const UiPanel& p,float x,float y,bool remote){
+    if(p.action.contains(x,y,p.right,p.bottom,p.scale))return false;
     const float band=remote?.010f*p.scale:.020f;
     if(!p.contour || p.scale<=0)
         return x<p.left*p.scale+band || x>p.right*p.scale-band || y<p.bottom*p.scale+band || y>p.top*p.scale-band;
@@ -406,7 +418,7 @@ void hand_panel_publish_personal(unsigned slot,const UiPanel& next,bool reanchor
     hand_panel_retain_curve_basis(p);
     if(p.stock_owner!=next.stock_owner || !next.input_enabled)p.locked_at=p.unlocked_at=0;
     p.contour=next.contour;
-    p.input_enabled=next.input_enabled;
+    p.input_enabled=next.input_enabled;p.action=next.action;
     p.shared_modal=next.shared_modal;p.entry_choices=next.entry_choices;
     p.stock_owner=next.stock_owner;p.stock_closable=next.stock_closable;p.valid=true;p.left=next.left;p.right=next.right;p.bottom=next.bottom;p.top=next.top;
     if(slot==hand_panel_queue){

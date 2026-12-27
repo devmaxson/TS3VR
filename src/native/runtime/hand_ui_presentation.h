@@ -103,22 +103,16 @@ template<class Rect> inline Rect entry_greeting_bounds(Rect r){
 }
 inline constexpr float entry_card_width=.430f,entry_card_height=entry_card_width*(120.f/256.f);
 inline constexpr float entry_button_width=.214f,entry_button_height=.138f,entry_button_gap=.010f;
-// Next is drawn into the 512px card. Use the same centre and radius for native input.
+// Next is drawn into a 512px card. Keep a small touch margin outside the painted circle.
 inline constexpr float lesson_next_x=445.f,lesson_next_bottom=63.f,lesson_next_size=76.f;
 inline constexpr float lesson_card_width=.1814f;
-// All lessons share the reading axis. Only tall cards or the open
-// category strip need extra clearance; never stack a full wrist height.
-inline constexpr float lesson_card_elevation(unsigned step,float height_m,float normal){
-    if(height_m<=0)return normal;
-    const float minimum=height_m*.5f-(step==15?.012f:.056f);
-    return minimum>normal?minimum:normal;
-}
-// Only move the temporary Sim browser at open time. Keep the lesson on
-// its reading axis, and reserve the full card plus the returning animation.
-inline float lesson_browser_offset(float bottom) {
+inline constexpr float lesson_next_hit=lesson_next_size+16.f;
+// Only move the temporary Sim browser at open time. Project the bottom
+// of the actual, possibly moved card to the depth of the category strip.
+inline float lesson_browser_offset(float bottom,float depth) {
     constexpr float card_top=(.191f+.282f*132.f/336.f)*.60f;
-    const float top=bottom*(.82f/.663156211f)-card_top-.055f-.024f;
-    return std::clamp(top,-.34f,-.045f);
+    const float top=bottom*(.82f/depth)-card_top-.055f-.024f;
+    return std::clamp(top,-.57f,-.045f);
 }
 struct HandUiImagePixels {
     uint32_t width=0,height=0;

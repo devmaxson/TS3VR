@@ -2543,6 +2543,9 @@ bool build_stock_eye_transform(
                     entry_map_anchor=!stock_flow_input.load();
                 }
             }
+            const bool placing_household=awaiting_entry_map && !navigation_started &&
+                !preserve_flight && !stock_flow_input.load() && !waiting_for_household &&
+                stock_presentation_state==StockWorldPresentation::InWorld;
             awaiting_entry_map=false;
             god_navigation_anchor=presentation_anchor;god_navigation_anchor_valid=true;
             god_lod_interest_local_valid=false;
@@ -2550,6 +2553,27 @@ bool build_stock_eye_transform(
             if (read_stock_camera(stock_position, stock_target)) {
                 const UiVec d{stock_target.x-stock_position.x,stock_target.y-stock_position.y,stock_target.z-stock_position.z};
                 god_stock_target_offset={d.x*anchor_right[0]+d.y*anchor_right[1]+d.z*anchor_right[2],d.y,d.x*anchor_back[0]+d.y*anchor_back[1]+d.z*anchor_back[2]};
+                // Leaving the map bypasses the normal focus callback. Place
+                // the settled eye once, relative to the actual headset, not
+                // the forward direction from the start of the session.
+                if(placing_household && (entry_map_anchor || stock_camera_map_view_state()==0)){
+                    const auto center=multiply_matrix(inverse_rigid_matrix(stereo_reference_center),center_pose_matrix(views));
+                    const UiVec back{center.value[0][2],center.value[1][2],center.value[2][2]};
+                    const UiVec physical=UiVec{center.value[0][3],center.value[1][3],center.value[2][3]}*
+                        (stereo_world_units_per_meter*god_navigation.scale);
+                    const auto& base=presentation_anchor.value[3];
+                    const UiVec world{stock_target.x-base[0],stock_target.y-base[1],stock_target.z-base[2]};
+                    const UiVec to_target{world.x*anchor_right[0]+world.z*anchor_right[2],world.y,
+                                          world.x*anchor_back[0]+world.z*anchor_back[2]};
+                    const auto focus=god_focus_placement(back,to_target,physical);
+                    const auto delta=focus.anchor_delta;
+                    if(std::isfinite(ui_length(delta)) && std::isfinite(ui_length(to_target)) &&
+                       std::hypot(to_target.x,to_target.z)>.05f){
+                        for(int i=0;i<3;++i)
+                            god_navigation_anchor.value[3][i]+=anchor_right[i]*delta.x+anchor_up[i]*delta.y+anchor_back[i]*delta.z;
+                        if(!entry_map_anchor)god_stock_target_offset=focus.target_from_eye;
+                    }
+                }
             }
             {std::ostringstream out;out<<"stock_pitch_degrees="<<std::asin(std::clamp(god.value[2][1],-1.f,1.f))*57.2957795f<<" presentation_up="<<anchor_up[0]<<','<<anchor_up[1]<<','<<anchor_up[2];Log::instance().write("god-camera-basis",out.str());}
             {std::ostringstream line;line<<"detached VR camera anchor captured from loaded Stock camera; future Stock Follow does not drive this presentation"
@@ -3551,7 +3575,20 @@ bool build_stock_hmd_lot_interest(
     bool detached_interest=false;
     if(detached_lod_interest_enabled()&&god_navigation_enabled()&&god_navigation_ready){
         std::lock_guard<std::mutex> guard(god_navigation_mutex);
-        if(god_navigation_anchor_valid){
+        if(god_navigation_anchor_valid && stock_flow_input.load()){
+            // PlayFlow keeps the high, pitched map camera even when the
+            // player is down in the street. Its 750-unit focus would be
+            // horizontal in VR. During a CAS return the first sample may
+            // even be from the studio below the world. Never latch either
+            // as a persistent neighbourhood offset. Retain the game's own
+            // overview while aloft and use a short local focus when near.
+            god_lod_interest_local_valid=false;
+            if(delta_y < -90.f && stock_camera_map_view_state()==1 &&
+               std::abs(hmd_transform.value[3][1]-god_interest.y)<90.f){
+                local_x=local_y=0.f;
+                local_z=-17.f;
+            }
+        }else if(god_navigation_anchor_valid){
             if(!god_lod_interest_local_valid){
                 if(!std::isfinite(local_x)||!std::isfinite(local_y)||!std::isfinite(local_z))return false;
                 god_lod_interest_local={local_x,local_y,local_z};
@@ -13858,20 +13895,23 @@ bool render_hand_ui_overlay(
         queue_layout.contour=shape.finish(queue_margin);
     }
     hand_panel_publish_personal(hand_panel_queue,queue_layout);
+    const auto reading_pose=hand_panel_lesson_pose({{head.x,head.y,head.z},
+        {views[0].orientation_x,views[0].orientation_y,views[0].orientation_z,views[0].orientation_w}});
     UiPanel lesson_layout{};
     if(!cas_stage&&!floating_modal&&!placing_lot&&!keyboard_interactive&&lesson_present.load()&&ink&&ink_height>0){
-        constexpr float x=0, angle=0;
         const float height=lesson_card_width*ink_height/512.f;
-        const float elevation=lesson_card_elevation(lesson.gesture,height,.052f);
         lesson_layout.valid=true;lesson_layout.detached=true;lesson_layout.hand=2;
         lesson_layout.scale=lesson_layout.dock_scale=1.f;
-        lesson_layout.pose=lesson_layout.dock=ui_compose(hand_panel_room(),
-            {{x,elevation,-.663156211f},{0,std::sin(angle),0,std::cos(angle)}});
+        lesson_layout.pose=lesson_layout.dock=reading_pose;
+        if(lesson.next.right>lesson.next.left && lesson.next.bottom>lesson.next.top){
+            constexpr float unit=lesson_card_width/512.f;
+            lesson_layout.action={(512.f-lesson_next_x)*unit,lesson_next_bottom*unit,lesson_next_hit*.5f*unit};
+        }
         lesson_layout.left=-lesson_card_width*.5f;lesson_layout.right=lesson_card_width*.5f;
         lesson_layout.bottom=-height*.5f;lesson_layout.top=height*.5f;
         lesson_layout.stock_owner=lesson.card.right>lesson.card.left?1u:0u;
     }
-    hand_panel_publish_personal(hand_panel_lesson,lesson_layout,true);
+    hand_panel_publish_personal(hand_panel_lesson,lesson_layout,false);
     hand_panel_update(snapshot,(controller_input_adapter_get_pie_presentation_state(&active_pie)&&active_pie.active)||
         god_navigation_input_owned||sim_grip_reserves_input()||cas_grab_owned,cas_stage?HandPanelScope::Cas:stock_flow_input.load()?HandPanelScope::Entry:editor?HandPanelScope::Town:HandPanelScope::Gameplay,pinch_target_in_hand);
     if(!cas_stage&&god_navigation_enabled()&&stereo_reference_pose_valid&&stereo_spatial_gameplay_latched &&
@@ -14007,10 +14047,11 @@ bool render_hand_ui_overlay(
         const auto facing=ui_euler(0,std::atan2(-forward.x,-forward.z)*57.2957795f,0);
         const UiVec origin{head.x,head.y,head.z};
         float y=-.045f;
-        if(lesson_layout.valid){
-            const auto card=ui_rotate(ui_inverse(facing),lesson_layout.pose.p-origin);
+        const auto& reading=hand_panels()[hand_panel_lesson];
+        if(reading.valid){
+            const auto card=ui_rotate(ui_inverse(facing),reading.pose.p-origin);
             if(card.z<-.25f && std::abs(card.x)<.42f)
-                y=lesson_browser_offset(card.y+lesson_layout.bottom);
+                y=lesson_browser_offset(card.y+reading.bottom*reading.scale,-card.z);
         }
         browser_pose={origin+ui_rotate(facing,{0,y,-.82f}),facing};
         browser_anchor_id=sim_browser_open_id;browser_generation=snapshot.reference_space_generation;
@@ -15212,10 +15253,20 @@ bool render_hand_ui_overlay(
             const float size=s.width/512.f;
             const auto next=ui_compose(front,{{(lesson_next_x-256.f)*size,
                 lesson_next_bottom*size-s.height*.5f,.003f},{}});
-            tile(lesson.next,kLessonCard,next,lesson_next_size*size,lesson_next_size*size,
-                 2,1.f,false,hand_ui_entry_art_ready());
+            // The painted arrow has a circular native button. Map its whole
+            // VR hit box inside that circle, including the corners. Only
+            // shrink the input mapping, never the displayed source image.
+            const bool painted=hand_ui_entry_art_ready();
+            if(!painted)tile(lesson.next,kLessonCard,next,lesson_next_size*size,lesson_next_size*size,2,1.f,true);
+            auto hit=lesson.next;
+            const float cx=(hit.left+hit.right)*.5f,cy=(hit.top+hit.bottom)*.5f;
+            const float half=std::min(hit.right-hit.left,hit.bottom-hit.top)*.18f;
+            if(half>0){
+                hit.left=cx-half;hit.right=cx+half;hit.top=cy-half;hit.bottom=cy+half;
+                tile(hit,kLessonCard,next,lesson_next_hit*size,lesson_next_hit*size,2,1.f,false,true);
+            }
         }else if(lesson.card.right>lesson.card.left){
-            const auto front=ui_compose(hand_panel_room(),{{0,.052f,-.663156211f},{}});
+            const auto front=reading_pose;
             tile(lesson.card,kLessonCard,front,.1814f,.19f);
         }
         const auto& wrist_panel=hand_panels()[0];
