@@ -141,7 +141,7 @@ public sealed partial class Engine {
             }
             var detail=ex==null?"":" hr="+ex.HResult.ToString("X8");
             string msg=DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ",CultureInfo.InvariantCulture)+
-                " setup=0.2.0.16 lang="+Ui.L("en","de")+" "+code+detail+"\r\n";
+                " setup=0.2.0.17 lang="+Ui.L("en","de")+" "+code+detail+"\r\n";
             if(code.EndsWith("-start",StringComparison.Ordinal)||code.StartsWith("preflight-",StringComparison.Ordinal)) {
                 string xr="unknown",version="unknown";
                 try{
@@ -151,9 +151,9 @@ public sealed partial class Engine {
                     var info=FileVersionInfo.GetVersionInfo(Path.Combine(Bin,Bundle.Game[0]));
                     version=info.FileMajorPart+"."+info.FileMinorPart+"."+info.FileBuildPart+"."+info.FilePrivatePart;
                 }catch{}
-                try{AddSetupEvent(local,"setup=0.2.0.16 lang="+Ui.L("en","de")+" host windows="+(Environment.Is64BitOperatingSystem?"64":"32")+" xr-x86="+xr+" version="+version);}catch{}
+                try{AddSetupEvent(local,"setup=0.2.0.17 lang="+Ui.L("en","de")+" host windows="+(Environment.Is64BitOperatingSystem?"64":"32")+" xr-x86="+xr+" version="+version);}catch{}
             }
-            try{AddSetupEvent(local,"setup=0.2.0.16 lang="+Ui.L("en","de")+" "+code+detail);}catch{}
+            try{AddSetupEvent(local,"setup=0.2.0.17 lang="+Ui.L("en","de")+" "+code+detail);}catch{}
             File.AppendAllText(file,msg,Utf8);
         }catch{}
     }
