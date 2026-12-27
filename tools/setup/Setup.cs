@@ -17,8 +17,8 @@ using System.Windows.Threading;
 using Forms=System.Windows.Forms;
 [assembly:AssemblyTitle("The Sims 3 VR – Setup")]
 [assembly:AssemblyProduct("TS3VR")]
-[assembly:AssemblyVersion("0.2.0.17")]
-[assembly:AssemblyFileVersion("0.2.0.17")]
+[assembly:AssemblyVersion("0.2.0.18")]
+[assembly:AssemblyFileVersion("0.2.0.18")]
 namespace TS3VR {
 public sealed class Setup : Window {
     readonly Grid screen;
