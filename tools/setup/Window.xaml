@@ -1,0 +1,250 @@
+<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Width="836" Height="558" TextElement.Foreground="#112F60" TextElement.FontFamily="Trebuchet MS" TextElement.FontSize="16" TextOptions.TextFormattingMode="Ideal" ClipToBounds="True">
+ <Grid.Resources>
+  <LinearGradientBrush x:Key="ButtonUp" StartPoint="0,0" EndPoint="0,1">
+   <GradientStop Color="#B4D8F7"/><GradientStop Color="#EAF8FF" Offset=".09"/><GradientStop Color="#D3EAFF" Offset=".31"/><GradientStop Color="#B6D7FF" Offset=".61"/><GradientStop Color="#89B5EE" Offset=".95"/><GradientStop Color="#7090C2" Offset="1"/>
+  </LinearGradientBrush>
+  <LinearGradientBrush x:Key="ButtonHover" StartPoint="0,0" EndPoint="0,1">
+   <GradientStop Color="White"/><GradientStop Color="#E1FDFF" Offset=".32"/><GradientStop Color="#B0F6FF" Offset=".63"/><GradientStop Color="#67D3FF" Offset=".96"/><GradientStop Color="#629ED4" Offset="1"/>
+  </LinearGradientBrush>
+  <LinearGradientBrush x:Key="Down" StartPoint="0,0" EndPoint="0,1">
+   <GradientStop Color="#0E2D6D"/><GradientStop Color="#4073B1" Offset=".18"/><GradientStop Color="#528CCC" Offset=".7"/><GradientStop Color="#78BAE9" Offset="1"/>
+  </LinearGradientBrush>
+  <LinearGradientBrush x:Key="Well" StartPoint="0,0" EndPoint="0,1">
+   <GradientStop Color="#81BAE1"/><GradientStop Color="#B2E2F8" Offset=".06"/><GradientStop Color="#C5EFFF" Offset=".57"/><GradientStop Color="#ACDBF7" Offset=".98"/><GradientStop Color="#A2D1EA" Offset="1"/>
+  </LinearGradientBrush>
+  <LinearGradientBrush x:Key="Field" StartPoint="0,0" EndPoint="0,1">
+   <GradientStop Color="#7495C2"/><GradientStop Color="#B6D5F3" Offset=".09"/><GradientStop Color="#DAF3FE" Offset=".21"/><GradientStop Color="#F2FFFF" Offset=".55"/><GradientStop Color="#E2FBFF" Offset=".88"/><GradientStop Color="#B3D8F1" Offset="1"/>
+  </LinearGradientBrush>
+  <LinearGradientBrush x:Key="Ring" StartPoint=".26,0" EndPoint=".65,1">
+   <GradientStop Color="#FFFFFF"/><GradientStop Color="#71B3E8" Offset=".28"/><GradientStop Color="#335083" Offset=".53"/><GradientStop Color="#65B2DA" Offset=".74"/><GradientStop Color="#D4F9FF" Offset="1"/>
+  </LinearGradientBrush>
+  <RadialGradientBrush x:Key="Ball" GradientOrigin=".55,.86" Center=".53,.56" RadiusX=".57" RadiusY=".55">
+   <GradientStop Color="#BAFFFF"/><GradientStop Color="#4FD8FF" Offset=".35"/><GradientStop Color="#278DDA" Offset=".66"/><GradientStop Color="#2858A0" Offset=".88"/><GradientStop Color="#152F63" Offset="1"/>
+  </RadialGradientBrush>
+  <LinearGradientBrush x:Key="Shine" StartPoint=".25,0" EndPoint=".5,1"><GradientStop Color="White"/><GradientStop Color="#80D2F8FF" Offset=".48"/><GradientStop Color="#00C9FFFF" Offset="1"/></LinearGradientBrush>
+  <LinearGradientBrush x:Key="Cup" StartPoint=".26,0" EndPoint=".65,1">
+   <GradientStop Color="#BEEFFF"/><GradientStop Color="#A2EBFF" Offset=".18"/>
+   <GradientStop Color="#669CCB" Offset=".38"/><GradientStop Color="#3D6094" Offset=".68"/><GradientStop Color="#172D55" Offset="1"/>
+  </LinearGradientBrush>
+  <RadialGradientBrush x:Key="Aqua" GradientOrigin=".51,.88" Center=".50,.51" RadiusX=".52" RadiusY=".52">
+   <GradientStop Color="#A0FFFF"/><GradientStop Color="#52F3FF" Offset=".20"/>
+   <GradientStop Color="#30CFEF" Offset=".42"/><GradientStop Color="#348BD9" Offset=".68"/>
+   <GradientStop Color="#2858AE" Offset=".85"/><GradientStop Color="#102253" Offset="1"/>
+  </RadialGradientBrush>
+  <LinearGradientBrush x:Key="GlassArc" StartPoint=".50,0" EndPoint=".50,1">
+   <GradientStop Color="#DAFFFFFF"/><GradientStop Color="#77C0E5FF" Offset=".39"/><GradientStop Color="#04A9DDFF" Offset="1"/>
+  </LinearGradientBrush>
+  <RadialGradientBrush x:Key="Inset" Center=".5,.52" GradientOrigin=".50,.74" RadiusX=".50" RadiusY=".52">
+   <GradientStop Color="#4AB4F8"/><GradientStop Color="#245CBE" Offset=".60"/><GradientStop Color="#0B2456" Offset="1"/>
+  </RadialGradientBrush>
+  <Geometry x:Key="CheckIcon">M11.5 24.7 C15.6 21.3 20.0 22.0 23.55 27.1 C29.7 18.4 37.2 14.8 42.6 13.3 C35.9 18.7 29.0 28.1 24.5 38.3 Q23.65 40.1 22.42 38.3 Q16.9 29.2 11.5 24.7Z</Geometry>
+  <Style TargetType="Button">
+   <Setter Property="Foreground" Value="#0A2659"/><Setter Property="FontWeight" Value="Bold"/><Setter Property="FontSize" Value="15"/>
+   <Setter Property="Cursor" Value="Hand"/><Setter Property="Padding" Value="9,1,9,2"/><Setter Property="Background" Value="{StaticResource ButtonUp}"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+    <Grid SnapsToDevicePixels="True" Background="Transparent">
+     <Border Name="Under" Background="#49325086" CornerRadius="5.5" Margin="1,2,-1,-2"/>
+     <Border Name="Rim" CornerRadius="5" BorderThickness="1.25" BorderBrush="#243B71" Background="{TemplateBinding Background}">
+      <Grid>
+       <Border Name="Glow" CornerRadius="4" BorderThickness="1.4,1.4,1.4,1.2" BorderBrush="#A1F0FFFF"/>
+       <Border Name="Gleam" CornerRadius="4,4,0,0" Height="9" VerticalAlignment="Top" Margin="1,1,1,0" Background="{StaticResource Shine}" Opacity=".52"/>
+       <ContentPresenter Name="Label" RecognizesAccessKey="True" Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+      </Grid>
+     </Border>
+     <Viewbox Name="Knob" Visibility="Collapsed" Width="52" Height="52" Margin="-9,-8,0,-8" HorizontalAlignment="Left">
+      <Canvas Width="52" Height="52">
+       <Ellipse Canvas.Left="1" Canvas.Top="1.6" Width="51" Height="51" Fill="#80233D66"/>
+       <Ellipse Width="52" Height="52" Fill="{StaticResource Cup}" Stroke="#17234C" StrokeThickness="1.45"/>
+       <Ellipse Name="Orb" Width="44.6" Height="44.6" Canvas.Left="3.7" Canvas.Top="3.7" Fill="{StaticResource Aqua}" Stroke="#0D1D48" StrokeThickness="1.7"/>
+       <Path Name="Reflection" Fill="{StaticResource GlassArc}" Data="M6.7 22.8 C8.6 2 41 0.1 45.4 22.3 Q27 31.7 6.7 22.8Z"/>
+       <Path Fill="#A9F4FFFF" Data="M9.8 15.9 Q14.9 5.2 27.6 5.7 Q16 7.3 9.8 15.9Z"/>
+       <Path Fill="#77DCFFFF" Data="M8.2 34.8 Q25.4 55.8 43.8 35 Q26.6 58 8.2 34.8Z"/>
+       <Path Canvas.Top="1" Fill="#8654EAFF" Data="{StaticResource CheckIcon}"/>
+       <Path Name="TickIcon" Fill="#071A48" Data="{StaticResource CheckIcon}"/>
+      </Canvas>
+     </Viewbox>
+    </Grid>
+    <ControlTemplate.Triggers>
+     <Trigger Property="Tag" Value="Remove"><Setter Property="Foreground" Value="#86253F"/></Trigger>
+     <Trigger Property="Tag" Value="Confirm"><Setter TargetName="Knob" Property="Visibility" Value="Visible"/></Trigger>
+     <Trigger Property="IsMouseOver" Value="True">
+      <Setter TargetName="Rim" Property="Background" Value="{StaticResource ButtonHover}"/>
+      <Setter TargetName="Rim" Property="BorderBrush" Value="#236C9F"/><Setter TargetName="Glow" Property="BorderBrush" Value="White"/>
+      <Setter TargetName="TickIcon" Property="Fill" Value="White"/><Setter TargetName="Knob" Property="Effect"><Setter.Value><DropShadowEffect Color="#EDFFFF" BlurRadius="9" Opacity=".96" ShadowDepth="0"/></Setter.Value></Setter>
+     </Trigger>
+     <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Rim" Property="BorderBrush" Value="#074384"/><Setter TargetName="Glow" Property="BorderBrush" Value="White"/><Setter TargetName="Rim" Property="Background" Value="{StaticResource ButtonHover}"/></Trigger>
+     <Trigger Property="IsPressed" Value="True">
+      <Setter TargetName="Rim" Property="Background" Value="{StaticResource Down}"/><Setter TargetName="Under" Property="Opacity" Value="0"/><Setter TargetName="Glow" Property="BorderBrush" Value="#7E345787"/>
+      <Setter TargetName="Gleam" Property="Visibility" Value="Hidden"/><Setter Property="Foreground" Value="White"/><Setter TargetName="Reflection" Property="Opacity" Value=".38"/><Setter TargetName="Orb" Property="Fill" Value="{StaticResource Inset}"/><Setter TargetName="TickIcon" Property="Fill" Value="#A7F3FF"/>
+      <Setter TargetName="Label" Property="RenderTransform"><Setter.Value><TranslateTransform Y="1"/></Setter.Value></Setter>
+     </Trigger>
+     <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".49"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style x:Key="Pane" TargetType="Border">
+   <Setter Property="CornerRadius" Value="10"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Background" Value="{StaticResource Well}"/>
+   <Setter Property="BorderBrush" Value="#699DCF"/>
+  </Style>
+  <Style x:Key="Input" TargetType="Border">
+   <Setter Property="CornerRadius" Value="6"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Background" Value="{StaticResource Field}"/>
+   <Setter Property="BorderBrush" Value="#406492"/><Setter Property="Padding" Value="9,0"/><Setter Property="Height" Value="35"/>
+  </Style>
+  <Style x:Key="PathBox" TargetType="TextBox">
+   <Setter Property="IsReadOnly" Value="True"/><Setter Property="FontSize" Value="15"/>
+   <Setter Property="Foreground" Value="#0E2C58"/><Setter Property="VerticalContentAlignment" Value="Center"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TextBox">
+    <Grid Background="Transparent">
+     <ScrollViewer Name="PART_ContentHost" Opacity="0" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled"/>
+     <TextBlock Name="ShortPath" IsHitTestVisible="False" VerticalAlignment="Center" Text="{TemplateBinding Text}" TextTrimming="CharacterEllipsis" Margin="2,0"/>
+    </Grid>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsKeyboardFocusWithin" Value="True">
+      <Setter TargetName="PART_ContentHost" Property="Opacity" Value="1"/>
+      <Setter TargetName="ShortPath" Property="Visibility" Value="Collapsed"/>
+     </Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style x:Key="MainTitle" TargetType="TextBlock">
+   <Setter Property="FontWeight" Value="Bold"/><Setter Property="FontSize" Value="24"/><Setter Property="Foreground" Value="#133873"/>
+   <Setter Property="Effect"><Setter.Value><DropShadowEffect Color="#ECFFFF" Opacity=".86" ShadowDepth="1" Direction="270" BlurRadius="1"/></Setter.Value></Setter>
+  </Style>
+ </Grid.Resources>
+ <Grid.Background><LinearGradientBrush StartPoint="0,0" EndPoint=".26,1">
+  <GradientStop Color="#E9FEFF"/><GradientStop Color="#DDF7FF" Offset=".34"/><GradientStop Color="#C1E9FF" Offset=".79"/><GradientStop Color="#A8D9F0" Offset="1"/>
+ </LinearGradientBrush></Grid.Background>
+ <Canvas IsHitTestVisible="False">
+  <Grid Width="836" Height="155" ClipToBounds="True">
+   <Grid.Clip><PathGeometry Figures="M0,0 H836 V88 Q690,158 440,145 Q167,126 0,138Z"/></Grid.Clip>
+   <Canvas Background="#124A9B">
+    <Image Name="Landscape" Canvas.Left="246" Canvas.Top="-64" Width="594" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality">
+     <Image.OpacityMask>
+      <LinearGradientBrush StartPoint="0,.5" EndPoint="0.13468013468013468,.5">
+       <GradientStop Color="Transparent" Offset="0"/>
+       <GradientStop Color="White" Offset="1"/>
+      </LinearGradientBrush>
+     </Image.OpacityMask>
+    </Image>
+    <Rectangle Width="836" Height="155">
+     <Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+      <GradientStop Color="#112F6F"/><GradientStop Color="#144C98" Offset=".18"/><GradientStop Color="#DC176DB5" Offset=".38"/><GradientStop Color="#001373B1" Offset=".58"/>
+     </LinearGradientBrush></Rectangle.Fill>
+    </Rectangle>
+   </Canvas>
+  </Grid>
+  <Path Data="M0 137 Q167 125 440 144 Q690 157 836 87" Stroke="#1B4986" StrokeThickness="5"/>
+  <Path Data="M0 138 Q167 126 440 145 Q690 158 836 88" Stroke="#82D8F7" StrokeThickness="3"/>
+  <Path Data="M0 141 Q167 129 440 148 Q690 161 836 91" Stroke="#FAFFFF" StrokeThickness="3"/>
+  <ContentControl Name="Gem" Width="67" Height="99" Canvas.Left="29" Canvas.Top="16" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+   <ContentControl.Effect><DropShadowEffect Color="#0E3865" BlurRadius="6" Opacity=".45" ShadowDepth="3"/></ContentControl.Effect>
+  </ContentControl>
+  <Canvas Name="Wordmark" Canvas.Left="109" Canvas.Top="21" Width="345" Height="69"/>
+  <TextBlock Name="Tagline" FontSize="17" Foreground="#E8FAFF" FontWeight="Bold" Canvas.Left="114" Canvas.Top="84">
+   <TextBlock.Effect><DropShadowEffect Color="#164985" BlurRadius="2" Opacity=".7" ShadowDepth="1"/></TextBlock.Effect>
+  </TextBlock>
+ </Canvas>
+ <Grid Name="Regular" Margin="40,162,40,85">
+  <Grid.RowDefinitions>
+   <RowDefinition Height="43"/><RowDefinition Height="0"/><RowDefinition Height="108"/><RowDefinition Height="50"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/>
+  </Grid.RowDefinitions>
+  <TextBlock Name="Title" Style="{StaticResource MainTitle}"/>
+  <Border Style="{StaticResource Pane}" Grid.Row="2" Padding="16,7">
+   <Grid>
+    <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+    <Grid.ColumnDefinitions><ColumnDefinition Width="112"/><ColumnDefinition Width="*"/><ColumnDefinition Width="151"/></Grid.ColumnDefinitions>
+    <TextBlock Name="GameLabel" FontWeight="Bold" VerticalAlignment="Center"/>
+    <TextBlock Name="ProfileLabel" FontWeight="Bold" VerticalAlignment="Center" Grid.Row="1"/>
+    <Border Grid.Column="1" Style="{StaticResource Input}">
+     <DockPanel>
+      <Path Fill="#225087" Data="M0,0 H8 L11,3 H19 V5 H3 L0,14Z M4,6 H23 L20,16 H1Z" VerticalAlignment="Center" Margin="0,0,6,0"/>
+      <TextBox Name="Folder" Style="{StaticResource PathBox}"/>
+     </DockPanel>
+    </Border>
+    <Border Grid.Column="1" Grid.Row="1" Style="{StaticResource Input}">
+     <DockPanel>
+      <Path Fill="#225087" Data="M0,0 H8 L11,3 H19 V5 H3 L0,14Z M4,6 H23 L20,16 H1Z" VerticalAlignment="Center" Margin="0,0,6,0"/>
+      <TextBox Name="Profile" Style="{StaticResource PathBox}"/>
+     </DockPanel>
+    </Border>
+    <Button Name="Browse" Grid.Column="2" Margin="14,0,0,0" Height="33"/>
+    <Button Name="PickProfile" Grid.Row="1" Grid.Column="2" Margin="14,0,0,0" Height="33"/>
+   </Grid>
+  </Border>
+  <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="4,0,0,0" VerticalAlignment="Center">
+   <Border Name="Badge" Width="22" Height="22" BorderBrush="#214571" BorderThickness="1" CornerRadius="11">
+    <Grid>
+     <Ellipse Stroke="#9FD8FEFF" StrokeThickness=".8"/>
+     <Ellipse Margin="3,2,5,11" Fill="{StaticResource Shine}"/>
+     <Path Name="Tick" Data="M0,5 L4,9 12,0" Stroke="White" StrokeThickness="2.3" StrokeStartLineCap="Round" StrokeEndLineCap="Round" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+     <TextBlock Name="Mark" VerticalAlignment="Center" HorizontalAlignment="Center" Foreground="White" Visibility="Collapsed" Text="!" FontWeight="Bold" FontSize="14"/>
+    </Grid>
+   </Border>
+   <TextBlock Name="Check" VerticalAlignment="Center" Margin="7,0,0,0" FontWeight="Bold" FontSize="15"/>
+   <StackPanel Orientation="Horizontal">
+    <StackPanel.Style><Style TargetType="StackPanel"><Style.Triggers>
+     <DataTrigger Binding="{Binding Text,ElementName=XR}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+    </Style.Triggers></Style></StackPanel.Style>
+    <Rectangle Width="1" Height="16" Fill="#81B1D7" Margin="17,0,17,0"/>
+    <TextBlock Name="XR" VerticalAlignment="Center" FontSize="15"/>
+   </StackPanel>
+  </StackPanel>
+  <Border Name="Preferences" Grid.Row="4" Visibility="Collapsed" Background="#75F6FEFF" BorderBrush="#70A8D6" BorderThickness="1" CornerRadius="9" Padding="15,8" Margin="0,0,0,8">
+   <StackPanel>
+    <CheckBox Name="RemoveSettings" FontSize="15" Foreground="#153963" FontWeight="Bold" VerticalContentAlignment="Center"/>
+    <CheckBox Name="AutoDisplay" FontSize="15" Foreground="#153963" FontWeight="Bold" VerticalContentAlignment="Center" IsChecked="True"/>
+    <TextBlock Name="PreferenceDetail" FontSize="14" Foreground="#244879" TextWrapping="Wrap" Margin="21,4,0,0"/>
+   </StackPanel>
+  </Border>
+  <Border Name="Info" Grid.Row="5" Background="#75F6FEFF" BorderBrush="#70A8D6" BorderThickness="1" CornerRadius="9" Padding="15,4">
+   <DockPanel VerticalAlignment="Center">
+    <Grid Margin="0,0,14,0" Width="33" Height="33" VerticalAlignment="Center">
+     <Ellipse Fill="{StaticResource Ring}" Stroke="#385A8E"/>
+     <Ellipse Margin="2.4" Fill="{StaticResource Ball}" Stroke="#193A6B"/>
+     <Ellipse Fill="{StaticResource Shine}" Margin="6,5,10,16"/>
+     <TextBlock Text="i" Foreground="#0B2D65" FontFamily="Georgia" FontStyle="Italic" FontWeight="Bold" FontSize="21" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-1,0,0"/>
+    </Grid>
+    <TextBlock Name="Details" TextWrapping="Wrap" FontSize="15" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" MaxHeight="59" Foreground="#153963"/>
+   </DockPanel>
+  </Border>
+ </Grid>
+ <Grid Name="Guide" Margin="40,161,40,94" Visibility="Collapsed">
+  <Grid.RowDefinitions><RowDefinition Height="36"/><RowDefinition Height="37"/><RowDefinition Height="77"/><RowDefinition Height="12"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+  <TextBlock Name="GuideTitle" Style="{StaticResource MainTitle}"/>
+  <TextBlock Name="GuideBody" Grid.Row="1" TextWrapping="Wrap"/>
+  <Border Name="SecurityPane" Grid.Row="2" Style="{StaticResource Pane}" Padding="12,7">
+   <DockPanel VerticalAlignment="Center">
+    <Button Name="Security" Width="280" Height="40" DockPanel.Dock="Right" Margin="14,0,0,0"/>
+    <TextBlock Name="SecurityHint" FontSize="15" TextWrapping="Wrap" Foreground="#153963" VerticalAlignment="Center"/>
+   </DockPanel>
+  </Border>
+  <Grid Name="ManualPane" Grid.Row="4" Margin="12,0,12,0">
+   <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="294"/></Grid.ColumnDefinitions>
+   <StackPanel VerticalAlignment="Center" Margin="0,0,14,0">
+    <TextBlock Name="ManualLabel" FontSize="15" FontWeight="Bold" Foreground="#153963" Margin="0,0,0,4"/>
+    <TextBlock Name="GuideHint" Foreground="#244879" TextWrapping="Wrap" FontSize="15"/>
+    <StackPanel Name="RemovalFiles" Visibility="Collapsed" Margin="0,4,0,0">
+     <TextBlock Name="FileName" FontSize="13" FontWeight="Bold" TextWrapping="Wrap"/>
+     <TextBlock Name="Target" FontSize="13" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+    </StackPanel>
+   </StackPanel>
+   <Button Name="Copy" Grid.Column="1" Width="280" Height="39" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+  </Grid>
+ </Grid>
+
+ <Border Background="#B5D9FA" VerticalAlignment="Bottom" Height="78" BorderBrush="#588AB6" BorderThickness="0,1,0,0">
+  <Border BorderThickness="0,2,0,0" BorderBrush="#A1F4FFFF">
+   <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#9DC8EA"/><GradientStop Color="#B4DDF6" Offset=".08"/><GradientStop Color="#91C3E8" Offset=".95"/><GradientStop Color="#739BCF" Offset="1"/></LinearGradientBrush></Border.Background>
+   <Grid Margin="40,0,40,2">
+    <TextBlock Name="Version" Text="TS3VR   ·   0.2.0.16" FontSize="14" Foreground="#244879" VerticalAlignment="Center"/>
+    <Button Name="Support" HorizontalAlignment="Left" Margin="167,0,0,0" Width="119" Height="29" FontSize="14" Style="{x:Null}" Background="Transparent" BorderThickness="0" Foreground="#194A86"/>
+    <Button Name="Notices" HorizontalAlignment="Left" Margin="289,0,0,0" Width="108" Height="29" FontSize="14" Style="{x:Null}" Background="Transparent" BorderThickness="0" Foreground="#194A86"/>
+    <Button Name="Remove" HorizontalAlignment="Left" Height="36" Width="154" Tag="Remove" Visibility="Collapsed"/>
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+     <Button Name="Cancel" Height="37" Width="132"/>
+     <Button Name="Go" Height="39" Width="190" Tag="Confirm" FontSize="17" Margin="28,0,0,0" Padding="46,0,6,2" IsDefault="True"/>
+    </StackPanel>
+   </Grid>
+  </Border>
+ </Border>
+</Grid>

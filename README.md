@@ -1,0 +1,70 @@
+# TS3VR: Unofficial VR Mod for The Sims 3
+
+The Sims 3, now in VR!
+
+TS3VR is a free, unofficial PC VR mod for The Sims 3 by **devmaxson**. Hold your neighbourhood in your hands, visit your Sims at home and furnish a room from inside it.
+
+## Download
+
+[Download TS3VR](https://github.com/devmaxson/TS3VR/releases) · [Deutsche Anleitung](DEUTSCH.md)
+
+## Installation
+
+1. Start The Sims 3 once, then close the game and launcher. Back up your saves.
+2. Download **TS3VR-Setup.exe** from [Releases](https://github.com/devmaxson/TS3VR/releases). You can check the unsigned installer against the SHA256SUMS.txt file for your release.
+3. Run setup, check the base game and player data folders and select **Install**.
+4. Connect your headset and start The Sims 3 the way you normally do. Open **VR Options** in the game to change the controls.
+
+Setup prepares the hands, control graphics, crystal and settings layout on your PC using your own copy of the game. It does not replace the game executable. You can still play on your monitor when no compatible headset is available.
+
+To update, repair or remove TS3VR, close the game and run setup again. You can keep your VR preferences when you uninstall. Removing VR preferences does not reset the game's tutorial.
+
+### Troubleshooting
+
+**Game starts on your monitor?** Connect the headset before starting the game. Check that the active OpenXR runtime supports 32-bit applications.
+
+**Setup cannot find the game?** Choose the base game folder. Setup checks the files against the supported build. Leave any existing graphics wrapper in place and check compatibility before installing.
+
+**Windows blocked access to a folder?** Check Windows Security for the affected file and follow the instructions in setup. Keep your protection enabled.
+
+## Requirements
+
+* A copy of The Sims 3 for Windows. This preview targets **1.67.2.024037**. Check your game version before downloading. Store and expansion combinations have not all been tested.
+* 64-bit Windows, .NET Framework 4.8, a Vulkan-capable graphics driver and the game's DirectX 9 prerequisites.
+* An OpenXR headset, a runtime with 32-bit support and two tracked controllers.
+
+## Controls
+
+| Action | How to do it |
+| --- | --- |
+| Move around | Hold a grip button away from a panel and move your hand. Lift your hand to move towards the ground. |
+| Turn and zoom | Hold both grips. Turn your hands around each other to rotate the view. Move them apart to zoom in or together to zoom out. |
+| Select | Point at a button, Sim or object and press the trigger. |
+| Find your controls | Turn your left palm towards you for household controls, wishes and modes. Turn it over for time, funds and queued actions. |
+| Move a panel | Grip its edge, move it and let go. Bring it back to your hand to dock it. A shared queue follows the time controls. You can move the queue separately. |
+| Lock or unlock a panel | Hold the edge of a floating panel and hold the trigger. The edge turns gold when locked and briefly flashes green when unlocked. |
+| Open the options menu | Move the right stick to the left. |
+| Use the pie menu | Hold the trigger, point at an action and release it. With **Use stick** enabled in **VR Options**, tap the trigger, choose an action with the same controller’s stick or touchpad and tap the trigger again. |
+
+## Bugs and feedback
+
+[Report an issue](https://github.com/devmaxson/TS3VR/issues). English and German are both welcome.
+
+### What to attach
+
+Include the mod version, game build, headset, runtime and the steps that reproduce the problem. Tell us what you expected and what happened. Check screenshots for identifying details before sharing them.
+
+TS3VR writes a local support report. You can view it from setup. Keep reports, file paths and saved games out of public issues. Nothing is sent automatically. See [Privacy](PRIVACY.md) and [Security](SECURITY.md).
+
+Happy Simming!
+
+## AI Usage
+
+This mod was made with the help of AI, but designed and tested by me. I still have worked on this mod for months, every decision and every change was made by me. AI took care of the implementation.
+I know that AI usage is often associated with something negative, but please, do not underestimate the amount of work and time that went into this mod just because of vibecoding. There are no magic buttons. :)
+
+## Source code
+
+See [BUILDING.md](BUILDING.md) to build the mod. TS3VR is licensed under the [Mozilla Public License 2.0](LICENSE). See [third-party notices](THIRD-PARTY-NOTICES.md) for included dependencies.
+
+TS3VR is an independent fan project and is free of charge. The Sims 3 and its game content belong to their respective rights holders. This project is not endorsed by or affiliated with EA or its licensors.

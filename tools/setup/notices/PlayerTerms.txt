@@ -1,0 +1,11 @@
+TS3VR · Player permissions and source code
+
+Copyright © 2026 the respective TS3VR authors. This free fan project is independent of EA and its licensors. The Sims and associated marks belong to their respective owners. Back up your saves before installing.
+
+The original TS3VR code is available under the Mozilla Public License, version 2.0. The license and corresponding source for this release are available in the repository under the matching version tag.
+https://github.com/devmaxson/TS3VR
+https://www.mozilla.org/MPL/2.0/
+
+You need your own copy of The Sims 3. No rights to the game, its assets, trademarks or third-party components are granted by the project. Files generated from your game are for use on your PC. Do not redistribute your installed files or upload them with a bug report.
+
+Third-party components retain their own licenses. The included Microsoft runtime components are provided for use with this software on Windows under their applicable terms. See the component notices in this window. TS3VR is provided without warranties to the extent permitted by law.

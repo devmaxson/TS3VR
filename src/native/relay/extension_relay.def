@@ -1,0 +1,6 @@
+LIBRARY wineopenxr
+EXPORTS
+    ConfigureStudyExtensions=_ConfigureStudyExtensions@8
+    StudyDelivered=_StudyDelivered@0
+    __wineopenxr_GetVulkanInstanceExtensions=_InstanceExtensions@12
+    __wineopenxr_GetVulkanDeviceExtensions=_DeviceExtensions@12

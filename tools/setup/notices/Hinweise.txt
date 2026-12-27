@@ -1,0 +1,11 @@
+TS3VR · Nutzung und Datenschutz
+
+TS3VR ist kostenlos. Du brauchst eine eigene Ausgabe von Die Sims 3. Sichere vor der Installation deine Spielstände. Die Mod ist ein unabhängiges Projekt und wird von EA und seinen Lizenzgebern weder unterstützt noch herausgegeben.
+
+Der eigene Programmcode von TS3VR steht unter der Mozilla Public License 2.0. Den Quellcode und die Lizenz findest du unter https://github.com/devmaxson/TS3VR bei der jeweiligen Version. Die Rechte an Spielinhalten und die Lizenzen der Drittanbieter bleiben unberührt. Gib die aus deinem Spiel erzeugten Dateien nicht weiter.
+
+Setup und Mod schreiben technische Ereignisse auf diesen PC. TS3VR sendet sie nicht automatisch. Der Bericht kann Angaben zu Versionen, Sprache, Grafikchip, Prozessoranzahl, Speicher, VR-Auflösung, Spielmodus, Bildzeiten und Fehlercodes enthalten. Eine Gerätekombination kann wiedererkennbar sein.
+
+Unter „Fehlerbericht“ kannst du die Datei TS3VR-Support.txt prüfen. Sie enthält bis zu 256 KiB der jüngsten Einträge. Gib bei Bedarf nur diese Datei privat weiter. Teile weder den Installationsnachweis mit lokalen Pfaden noch Spielstände oder den gesamten Protokollordner öffentlich.
+
+Lokale Protokolle und Einstellungen können nach dem Entfernen erhalten bleiben. Zum Löschen des Verlaufs Spiel und Setup schließen und unter %LOCALAPPDATA%\TS3VR nur den Ordner Logs löschen. Beim nächsten Start können neue Protokolle entstehen.

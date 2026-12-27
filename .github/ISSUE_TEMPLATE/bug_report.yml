@@ -1,0 +1,58 @@
+name: Report a TS3VR problem
+description: Help reproduce a setup, controls, graphics or performance issue.
+title: "[TS3VR] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue is public. Describe the problem in English or German.
+        Keep reports, file paths, screenshots, account details and saves private.
+  - type: input
+    id: version
+    attributes:
+      label: TS3VR version and game version
+      placeholder: "e.g. 0.2.0.16 and 1.67.2.024037"
+    validations:
+      required: true
+  - type: dropdown
+    id: store
+    attributes:
+      label: Game distribution
+      options:
+        - Steam
+        - EA app
+        - Disc
+        - Other or unknown
+  - type: dropdown
+    id: scene
+    attributes:
+      label: Where did it happen?
+      options:
+        - Installation, update or removal
+        - Startup or main menu
+        - Live mode
+        - Build or Buy mode
+        - Edit Town
+        - Create a Sim or a pet
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: vr
+    attributes:
+      label: Headset, OpenXR runtime and graphics card model
+      description: Optional. Use product names only. Do not include any device IDs.
+  - type: textarea
+    id: steps
+    attributes:
+      label: What did you do, what did you expect, and what happened?
+      description: Include a short error code if available. Do not paste a full error message containing paths.
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Before posting
+      options:
+        - label: I removed private information and did not attach logs or game files.
+          required: true
