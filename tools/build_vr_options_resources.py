@@ -105,9 +105,13 @@ def layout(package):
 
     section("Controller",7)
     choice("Mirror",0x6e760130,0x6e760150,35)
-    section("Grab",69)
-    checkbox("GrabSims",0x6e760138,98)
-    checkbox("GrabLive",0x6e760139,127)
+    choice("WristAngle",0x6e76013e,0x6e76015a,67)
+    section("Grab",98)
+    for key,uid,area in (("GrabSims",0x6e760138,"26,127,178,157"),
+                         ("GrabLive",0x6e760139,"180,127,571,157")):
+        box=control(0xa83f6251,uid,area,key)
+        localized(box,"Caption",key)
+        items.append(box)
     checkbox("GrabBuildBuy",0x6e76013a,156)
     section("PieMenu",188)
     items.extend([label("PieAnchor","29,216,240,239",0x6e760158),
