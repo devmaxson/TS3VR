@@ -2,7 +2,7 @@
 
 [English](README.md) · [Nutzungsbedingungen](PERMISSIONS.txt) · [Datenschutz](PRIVACY.md)
 
-Lade unter **Releases → v0.2.0.16 → Assets** die Datei **TS3VR-Setup.exe** herunter. Die von GitHub erstellten Archive enthalten den Quellcode. Zum Spielen genügt das Setup.
+Lade unter **Releases → v0.2.0.17 → Assets** die Datei **TS3VR-Setup.exe** herunter. Die von GitHub erstellten Archive enthalten den Quellcode. Zum Spielen genügt das Setup.
 
 ## Vor der Installation
 
@@ -29,6 +29,8 @@ Bei einer zu schmalen Auflösung bietet das Setup die automatische Anpassung an 
 | --- | --- |
 | Haushalt, Wünsche und Modi aufrufen | Drehe die linke Handfläche zu dir. Auf dem Handrücken findest du Zeitsteuerung, Geld und Warteschlange. Die Bedienseite lässt sich spiegeln. |
 | Auswählen | Ziele mit der anderen Hand und drücke den Trigger. |
+| Handfenster neigen | Wähle in den **VR-Optionen** unter **Neigung der Handfenster** den Winkel zu den Fingerspitzen oder zum Handgelenk. Mit 0° stellst du den ursprünglichen Winkel wieder her. |
+| Zeigestrahl einblenden | Der Strahl verschwindet nach sechs Sekunden ohne Eingabe in der Spielwelt. Drücke den Trigger leicht, um ihn wieder einzublenden. |
 | Panel verschieben | Greife den Rand mit Grip, verschiebe ihn und lass los. Zum Andocken führst du das Panel zur gewünschten Handseite. |
 | Panel fixieren und lösen | Halte den Rand eines frei schwebenden Panels mit einer Hand und halte den Trigger gedrückt. Gold zeigt die Fixierung an. Beim Lösen leuchtet der Rand kurz grün. |
 | Welt bewegen und skalieren | Halte abseits der Fenster eine Grifftaste gedrückt und bewege die Hand. Mit beiden Grifftasten kannst du die Ansicht drehen. Ziehe die Hände auseinander, um näher heranzuzoomen. |
@@ -40,6 +42,8 @@ Bei einer zu schmalen Auflösung bietet das Setup die automatische Anpassung an 
 ### Neue Stadt und Haushalt
 
 Wähle mit dem Strahl einen Haushalt und ein verfügbares Grundstück. In „Erstelle einen Sim“ kannst du mit dem Trigger auf einen Körperbereich zeigen und ihn auswählen. Halte den Trigger gedrückt und bewege den Controller, um deinen Sim oder dein Tier zu drehen. Zeige zum Scrollen auf eine Liste und halte den rechten Stick in die gewünschte Richtung.
+
+Möchtest du die Einführung erneut spielen? Wähle im Hauptmenü **Tutorial zurücksetzen** und starte ein neues Spiel. Deine bisherigen Spielstände bleiben erhalten.
 
 Neue Städte, Tutorial und Tiergestaltung sind noch in der Erprobung. Lass das Spielfenster am Monitor erreichbar. Fehlt in VR ein Farbwähler oder ein Hinweis, kannst du dort fortfahren oder ein Dialogfenster mit Esc verlassen. Nenne bei Problemen im Tutorial bitte auch den aktuellen Schritt.
 
