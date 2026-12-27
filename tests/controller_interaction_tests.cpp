@@ -743,6 +743,17 @@ int main() {
     test_direct_touch_geometry_has_contact_hysteresis();
     test_placement_rotation_neutral_and_stock_lifetime();
 
+    CHECK(!secondary_ui_target(0));
+    CHECK(!secondary_ui_target(0x57490041u));
+    CHECK(secondary_ui_target(0x8feffa03u));
+    WorldRayTimer idle;
+    CHECK(idle.visible(8000,false));
+    CHECK(idle.visible(13999,false));
+    CHECK(!idle.visible(14000,false));
+    CHECK(idle.visible(15000,true));
+    CHECK(idle.visible(25000,true));
+    CHECK(!idle.visible(31000,false));
+
     if (g_failures != 0) {
         std::cerr << g_failures << " controller interaction test(s) failed\n";
         return 1;

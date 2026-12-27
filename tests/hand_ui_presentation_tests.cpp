@@ -17,6 +17,7 @@
 #include "stock_personal_layout.h"
 #include "stock_owned_draw_geometry.h"
 #include "god_navigation.h"
+#include "vr_settings.h"
 #include "cas_grab_navigation.h"
 #include "spatial_pie_geometry.h"
 #include "god_native_pick.h"
@@ -447,6 +448,47 @@ static void test_panel_contours(){
 
 int main(int argc,char** argv) {
     try {
+        {
+            using namespace ts3vr;
+            CHECK(valid_wrist_angle(-20) && valid_wrist_angle(20));
+            CHECK(!valid_wrist_angle(-25) && !valid_wrist_angle(4));
+            for(unsigned hand:{0u,1u})for(bool palm:{false,true}){
+                UiPose face{{.11f,-.2f,.09f},ui_euler(17,-19,32)};
+                if(palm)face=hand_panel_inside(face);
+                for(int deg:{-20,0,20}){
+                    const auto changed=wrist_panel_angle(face,hand,deg);
+                    CHECK(ui_length(changed.p-face.p)<.00001f);
+                    const auto axis=ui_rotate(ui_inverse(face.q),ui_rotate(changed.q,{0,0,1}));
+                    CHECK(std::abs(axis.y)<.00001f);
+                    CHECK(std::abs(axis.x-std::sin((hand?-deg:deg)*.017453293f))<.00001f);
+                }
+            }
+            GodNavigation n;
+            n.offset={7,-9,12};n.yaw=43;n.scale=60;
+            n.physical_offset=god_rotate(n.yaw,{.42f,-.13f,-.26f})*n.scale;
+            const auto eye=n.offset+n.physical_offset;
+            n.owner=1;n.second=0;n.released={true,true};
+            god_recenter_in_place(n,77);
+            CHECK(ui_length(n.offset-eye)<.00001f && n.owner<0 && n.second<0);
+            CHECK(n.generation==77 && n.yaw==43 && n.scale==60 && !n.released[0]);
+            god_recenter_in_place(n,78);
+            CHECK(ui_length(n.offset-eye)<.00001f);
+            const auto correction=god_focus_adjustment({-1,0,0},{3,-7,4});
+            CHECK(ui_length(correction-UiVec{-2,0,4})<.00001f);
+            CHECK(ui_length(god_focus_adjustment({0,1,0},{3,-7,4}))==0);
+            bool building=false;
+            CHECK(!god_return_to_live(building,true,false));
+            CHECK(!god_return_to_live(building,true,true) && building);
+            CHECK(!god_return_to_live(building,false,false) && building);
+            CHECK(!god_return_to_live(building,true,true));
+            CHECK(god_return_to_live(building,true,false) && !building);
+            CHECK(!god_return_to_live(building,true,false));
+            god_camera_button(0x8feffa03u,100);
+            CHECK(god_mode_guard_until.load()>100 && !god_portrait_until.load());
+            god_camera_button(0x54534801u,200);
+            CHECK(!god_mode_guard_until.load() && god_portrait_until.load()>200);
+            god_portrait_until=0;
+        }
         if(argc==2 && std::string(argv[1])=="--entry-layout"){
             using namespace ts3vr;
             const auto directory=std::filesystem::temp_directory_path()/
