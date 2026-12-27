@@ -295,7 +295,7 @@ public sealed partial class Engine {
         using(var k=Registry.CurrentUser.CreateSubKey(reg)){
             var exe=At(Cache);
             k.SetValue("DisplayName",Ui.L("The Sims 3 VR (TS3VR)","Die Sims 3 VR (TS3VR)"));
-            k.SetValue("DisplayVersion","0.2.0.18");
+            k.SetValue("DisplayVersion","0.9.0");
             k.SetValue("Publisher","TS3VR");
             k.SetValue("InstallLocation",Game);
             k.SetValue("DisplayIcon","\""+exe+"\",0");
