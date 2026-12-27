@@ -65,7 +65,7 @@ Create9 start_vr(UINT sdk, IDirect3D9*& first) {
         (ts3vr::module_directory(proxy_module)/L"TS3VR"/L"Start.ini").c_str())!=0;
     if(reports) {
         ts3vr::begin_start_report();
-        start_event("setup=0.2.0.16");
+        start_event("setup=0.2.0.17");
         SYSTEM_INFO cpu{}; GetNativeSystemInfo(&cpu);
         ts3vr::start_result("logical-processors",int(cpu.dwNumberOfProcessors));
         MEMORYSTATUSEX m{}; m.dwLength=sizeof(m);
