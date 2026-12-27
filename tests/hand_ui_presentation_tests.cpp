@@ -476,6 +476,20 @@ int main(int argc,char** argv) {
             const auto correction=god_focus_adjustment({-1,0,0},{3,-7,4});
             CHECK(ui_length(correction-UiVec{-2,0,4})<.00001f);
             CHECK(ui_length(god_focus_adjustment({0,1,0},{3,-7,4}))==0);
+            // A camera lookup must put the Sim in front even if the
+            // headset moved after the town flythrough or the user turned.
+            for(float angle:{-173.f,-90.f,0.f,31.f,138.f}){
+                const auto back=god_rotate(angle,{0,0,1});
+                for(float scale:{1.f,8.f,32.f,60.f}){
+                    const auto physical=UiVec{.16f,-.06f,.21f}*scale;
+                    const UiVec target{3,-7,4};
+                    const auto focus=god_focus_placement(back*.83f+UiVec{0,.4f,0},target,physical);
+                    const auto eye=focus.anchor_delta+physical;
+                    CHECK(ui_length(eye+focus.target_from_eye-target)<.0001f);
+                    CHECK(ui_length(focus.target_from_eye-(UiVec{0,-7,0}-back*5.f))<.0001f);
+                    CHECK(std::abs(eye.y)<.0001f);
+                }
+            }
             bool building=false;
             CHECK(!god_return_to_live(building,true,false));
             CHECK(!god_return_to_live(building,true,true) && building);
@@ -1020,6 +1034,9 @@ int main(int argc,char** argv) {
                 const auto flat=ui_euler(0,yaw,0);
                 for(float pitch : {0.f,-50.f,34.f,90.f}){
                     const UiPose head{origin,ui_euler(pitch,yaw,0)};
+                    const auto card=hand_panel_lesson_pose(head);
+                    CHECK(ui_length(ui_rotate(ui_inverse(flat),card.p-origin)-UiVec{0,-.09161953f,-.67546797f})<.0001f);
+                    CHECK(ui_length(ui_rotate(card.q,{0,0,1})-ui_rotate(flat,{0,0,1}))<.0001f);
                     for(bool left : {true,false}){
                         const auto side=hand_panel_side_start(head,left);
                         const auto delta=ui_rotate(ui_inverse(flat),side.p-origin);
@@ -1954,17 +1971,20 @@ int main(int argc,char** argv) {
             lesson_diagram_tests::check_diagrams();
             for(float pixels:{330.f,512.f,727.f,768.f}){
                 const float h=ts3vr::lesson_card_width*pixels/512.f;
-                for(unsigned step=0;step<21;++step){
-                    const float y=ts3vr::lesson_card_elevation(step,h,.052f);
-                    CHECK(y>=.052f && y<.13f);
-                    CHECK(y-h*.5f >= (step==15?-.0121f:-.0561f));
-                const auto bottom=y-h*.5f;
-                const auto top=ts3vr::lesson_browser_offset(bottom)+.191f*.60f+.282f*.60f*132.f/336.f+.055f;
-                CHECK(top/.82f < bottom/.663156211f);
+                const auto bottom=ts3vr::lesson_eye_height-h*.5f;
+                const auto top=ts3vr::lesson_browser_offset(bottom,ts3vr::lesson_eye_depth)+.191f*.60f+.282f*.60f*132.f/336.f+.055f;
+                CHECK(top/.82f < bottom/ts3vr::lesson_eye_depth);
+                constexpr float u=ts3vr::lesson_card_width/512.f;
+                const ts3vr::UiPanel::CornerAction action{(512-ts3vr::lesson_next_x)*u,ts3vr::lesson_next_bottom*u,ts3vr::lesson_next_hit*u*.5f};
+                for(float scale:{.6f,1.f,1.8f}){
+                    const float right=ts3vr::lesson_card_width*.5f,low=-h*.5f;
+                    for(float dx:{-38.f,0.f,38.f})for(float dy:{-38.f,0.f,38.f}){
+                        CHECK(action.contains((right-action.from_right+dx*u)*scale,(low+action.from_bottom+dy*u)*scale,right,low,scale));
+                    }
+                    CHECK(!action.contains(right*scale,0,right,low,scale));
+                    CHECK(!action.contains(0,low*scale,right,low,scale));
                 }
-                CHECK(ts3vr::lesson_card_elevation(16,h,.052f)==ts3vr::lesson_card_elevation(7,h,.052f));
             }
-            CHECK(ts3vr::lesson_card_elevation(15,0,.052f)==.052f);
             for(float dx:{-18.f,18.f})for(float dy:{-13.f,13.f}){
                 const auto offset=ts3vr::lesson_arrow_offset(dx,dy,32,28,.041f,.029f);
                 CHECK(offset.size>0 && offset.x*dx>0 && offset.y*dy<0);
