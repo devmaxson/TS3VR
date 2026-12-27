@@ -1,4 +1,4 @@
-# TS3VR: Unofficial VR Mod for The Sims 3
+# TS3VR · Unofficial VR Mod for The Sims 3
 
 The Sims 3, now in VR!
 
@@ -6,7 +6,9 @@ TS3VR is a free, unofficial PC VR mod for The Sims 3 by **devmaxson**. Hold your
 
 ## Download
 
-[Download TS3VR](https://github.com/devmaxson/TS3VR/releases) · [Deutsche Anleitung](DEUTSCH.md)
+**Public beta v0.9.0** for The Sims 3 on Windows, game build **1.67.2.024037**. Setup checks the game files before installing. Other builds and storefront combinations are unverified.
+
+[Download TS3VR-Setup.exe](https://github.com/devmaxson/TS3VR/releases/download/v0.9.0/TS3VR-Setup.exe) · [Release notes and checksum](https://github.com/devmaxson/TS3VR/releases/tag/v0.9.0) · [Deutsche Anleitung](DEUTSCH.md)
 
 ## Installation
 
@@ -15,9 +17,11 @@ TS3VR is a free, unofficial PC VR mod for The Sims 3 by **devmaxson**. Hold your
 3. Run setup, check the base game and player data folders and select **Install**.
 4. Connect your headset and start The Sims 3 the way you normally do. Open **VR Options** in the game to change the controls.
 
+For a guided introduction, choose **New Game**. Create a household or pick one from the library. If the game's tutorial is enabled, the VR instructions start after your household moves in.
+
 Setup prepares the hands, control graphics, crystal and settings layout on your PC using your own copy of the game. It does not replace the game executable. You can still play on your monitor when no compatible headset is available.
 
-To update, repair or remove TS3VR, close the game and run setup again. You can keep your VR preferences when you uninstall. Removing VR preferences does not reset the game's tutorial.
+Already using TS3VR? Close the game and launcher, run the new setup and select **Update**. Your VR preferences stay in place. Setup also offers **Repair** and **Uninstall**. You can keep your VR preferences when you uninstall. Removing VR preferences does not reset the game's tutorial.
 
 ### Troubleshooting
 
@@ -29,9 +33,13 @@ To update, repair or remove TS3VR, close the game and run setup again. You can k
 
 ## Requirements
 
-* A copy of The Sims 3 for Windows. This preview targets **1.67.2.024037**. Check your game version before downloading. Store and expansion combinations have not all been tested.
+* A copy of The Sims 3 for Windows. The supported build is **1.67.2.024037**. Expansion combinations have not all been tested.
 * 64-bit Windows, .NET Framework 4.8, a Vulkan-capable graphics driver and the game's DirectX 9 prerequisites.
 * An OpenXR headset, a runtime with 32-bit support and two tracked controllers.
+
+### Beta limitations
+
+Keep the desktop game window accessible. If a colour picker or prompt is missing in VR, use the mouse in the desktop window or press Esc to close the dialog. Distant buildings may look simpler in the town overview. This exact build has not yet been tested in a headset.
 
 ## Controls
 
@@ -51,11 +59,11 @@ To update, repair or remove TS3VR, close the game and run setup again. You can k
 
 ## Bugs and feedback
 
-[Report an issue](https://github.com/devmaxson/TS3VR/issues). English and German are both welcome.
+Post on [my Discord](https://discord.gg/KzWw8BFdrS) or [report an issue on GitHub](https://github.com/devmaxson/TS3VR/issues). English and German are both welcome. One report is enough.
 
 ### What to attach
 
-Include the mod version, game build, headset, runtime and the steps that reproduce the problem. Tell us what you expected and what happened. Check screenshots for identifying details before sharing them.
+Include the mod version, game build, headset, runtime and the steps that reproduce the problem. Tell us what you expected and what happened. Leave screenshots and support reports out of public issues.
 
 ### Find your support report
 

@@ -1,23 +1,13 @@
 # Changelog
 
-## v0.2.0.18
+## v0.9.0 · Public beta
 
-* Turning with the right stick in the VR Hub now works even if your left hand points at the screen.
-* The pointer stays visible over controls and returns when you aim at them.
-* The first tutorial panel opens in front of you. Selecting its Next arrow is easier near the edge.
-* Returning from Create a Sim keeps your town view in place. The camera now accounts for your viewing direction when moving to your Sim from the map or after moving in.
+* Explore your neighbourhood in VR. Use one grip to move through town and both grips to turn or zoom.
+* Point at Sims and objects to interact. Choose actions with the pointer or enable stick selection in VR Options.
+* Check your household, wishes, time and action queue on your hands. Move panels into the world, lock them in place or dock them again.
+* Start a new game to learn the VR controls during the game's introduction. Try creating a Sim, moving in a household or furnishing a home.
+* Install, update, repair or remove TS3VR with one setup. Required game resources are prepared locally. Support reports stay on your PC.
 
-## v0.2.0.17
+### Changes since the private preview
 
-* Adjust the angle of the panels on your hands in VR Options.
-* The pointer hides after six seconds of inactivity in the world. Squeeze the trigger lightly to bring it back. The default pie menu size is now 92%.
-* Selecting a Sim’s portrait accounts for your viewing direction. Switching to Buy Mode and back keeps your viewpoint in place.
-* Improved lot detail after returning to Live Mode and corrected the position of Sims held high above the ground.
-* A and X no longer move the camera when pointing at open terrain. Household choices now share a single welcome panel.
-
-## v0.2.0.16
-
-* The action queue follows the time controls when they share a wrist, including when a new action begins during a move.
-* The introduction explains how to travel around town using the grip buttons.
-* The interaction menu offers optional stick or touchpad selection. The pointer remains the default.
-* Setup builds the required game resources locally and offers repair and removal with a choice to keep VR settings.
+Setup, Windows and support reports now use the same release number. The gameplay and controls from the last preview are unchanged. Existing preview users can update in place.

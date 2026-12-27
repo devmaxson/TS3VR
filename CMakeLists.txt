@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.24)
 
-project(TS3VR VERSION 0.2.0 LANGUAGES C CXX)
+project(TS3VR VERSION 0.9.0 LANGUAGES C CXX)
 
 if(NOT WIN32)
     message(FATAL_ERROR "TS3VR currently targets 32-bit Windows only")

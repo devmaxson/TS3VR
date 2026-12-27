@@ -1,12 +1,12 @@
-# TS3VR · Schnellstart
+# TS3VR · Schnellstart für die öffentliche Beta v0.9.0
 
 [English](README.md) · [Nutzungsbedingungen](PERMISSIONS.txt) · [Datenschutz](PRIVACY.md)
 
-Lade unter **Releases → v0.2.0.18 → Assets** die Datei **TS3VR-Setup.exe** herunter. Die von GitHub erstellten Archive enthalten den Quellcode. Zum Spielen genügt das Setup.
+Zum Spielen brauchst du nur [TS3VR-Setup.exe](https://github.com/devmaxson/TS3VR/releases/download/v0.9.0/TS3VR-Setup.exe). Die Prüfsumme findest du in den [Versionshinweisen](https://github.com/devmaxson/TS3VR/releases/tag/v0.9.0).
 
 ## Vor der Installation
 
-Diese Vorschau ist für die Windows-Spielversion **1.67.2.024037** vorbereitet. Das Setup prüft die tatsächlichen Dateien. Eine Freigabe für alle Vertriebswege, Erweiterungen und Headsets steht aus. Die aktuelle Fassung ist noch nicht im Headset abgenommen.
+Die Beta unterstützt die Windows-Spielversion **1.67.2.024037**. Das Setup prüft die Spieldateien. Andere Versionen und die einzelnen Vertriebswege sind ungeprüft. Für diesen Build steht der Test im Headset noch aus.
 
 * Du brauchst deine eigene Ausgabe des Grundspiels, 64-Bit-Windows, .NET Framework 4.8, einen Vulkan-fähigen Grafiktreiber und die DirectX-9-Komponenten des Spiels.
 * Für VR brauchst du zwei getrackte Controller und eine aktive OpenXR-Laufzeit mit Unterstützung für 32-Bit-Anwendungen.
@@ -18,6 +18,8 @@ Diese Vorschau ist für die Windows-Spielversion **1.67.2.024037** vorbereitet. 
 1. Öffne **TS3VR-Setup.exe**. Prüfe den Ordner des Grundspiels und den Spielerdatenordner mit deiner `Options.ini`.
 2. Wähle **Installieren**. Folge bei Bedarf den Hinweisen zum Mods-Ordner. TS3VR erzeugt benötigte Dateien lokal aus deinem Spiel. Die Spiel-EXE bleibt unverändert.
 3. Verbinde dein Headset, aktiviere OpenXR und starte **Die Sims 3** wie gewohnt. Ohne 32-Bit-OpenXR bleibt die Monitoransicht.
+
+Wähle für den Einstieg **Neues Spiel**. Erstelle einen Haushalt oder wähle einen aus der Bibliothek. Wenn das Tutorial im Spiel aktiviert ist, beginnt die Einführung in die VR-Steuerung nach dem Einzug.
 
 Falls Windows den Zugriff auf den Sims-Ordner verhindert, öffnet **Zugriff zulassen …** die App-Freigaben in Windows-Sicherheit. Wenn du der geprüften TS3VR-Anwendung vertraust, füge sie unter „Zuletzt blockierte Apps“ hinzu. Wähle anschließend **Wiederholen**. Alternativ klicke auf **Datei kopieren & Ordner öffnen** (bei mehreren Elementen **Dateien kopieren & Ordner öffnen**) und füge die Datei bzw. Dateien im geöffneten Ordner ein (Strg+V). Die Installation wird anschließend automatisch fortgesetzt. Läuft der Launcher nach dem Beenden des Spiels noch, schließe ihn über den Infobereich der Windows-Taskleiste.
 
@@ -46,11 +48,13 @@ Wähle mit dem Strahl einen Haushalt und ein verfügbares Grundstück. In „Ers
 
 Möchtest du die Einführung erneut spielen? Wähle im Hauptmenü **Tutorial zurücksetzen** und starte ein neues Spiel. Deine bisherigen Spielstände bleiben erhalten.
 
-Neue Städte, Tutorial und Tiergestaltung sind noch in der Erprobung. Lass das Spielfenster am Monitor erreichbar. Fehlt in VR ein Farbwähler oder ein Hinweis, kannst du dort fortfahren oder ein Dialogfenster mit Esc verlassen. Nenne bei Problemen im Tutorial bitte auch den aktuellen Schritt.
+In der Stadtübersicht können Gebäude vereinfacht erscheinen. Neue Städte, Tutorial und Tiergestaltung sind noch in der Erprobung. Lass das Spielfenster am Monitor erreichbar. Fehlt in VR ein Farbwähler oder ein Hinweis, kannst du dort fortfahren oder ein Dialogfenster mit Esc verlassen. Nenne bei Problemen im Tutorial bitte auch den aktuellen Schritt.
 
-## Reparatur, Entfernung und Hilfe
+## Update, Reparatur und Entfernung
 
-Schließe das Spiel und öffne das Setup erneut. **Reparieren** stellt fehlende Komponenten wieder her. **Mod entfernen** entfernt TS3VR. Mit dem Häkchen „Auch meine VR-Einstellungen entfernen“ kannst du deine Panelpositionen, Steuerungs- und VR-Grafikeinstellungen zurücksetzen. Standardmäßig bleiben sie für eine spätere Neuinstallation erhalten. Die Tutorialeinstellungen des Grundspiels bleiben in beiden Fällen bestehen. Die lokalen Protokolle bleiben verfügbar.
+Schließe das Spiel und den Launcher. Öffne das neue Setup und wähle **Aktualisieren**. Deine VR-Einstellungen bleiben erhalten.
+
+Öffne das Setup bei Bedarf erneut. **Reparieren** stellt fehlende Komponenten wieder her. **Mod entfernen** entfernt TS3VR. Mit dem Häkchen „Auch meine VR-Einstellungen entfernen“ kannst du deine Panelpositionen, Steuerungs- und VR-Grafikeinstellungen zurücksetzen. Standardmäßig bleiben sie für eine spätere Neuinstallation erhalten. Die Tutorialeinstellungen des Grundspiels bleiben in beiden Fällen bestehen. Die lokalen Protokolle bleiben verfügbar.
 
 ### Bericht finden
 
@@ -58,6 +62,8 @@ Wähle im Setup **Bericht ansehen**. Liegt ein Bericht vor, findest du die Datei
 
 ### Bei Problemen
 
-Eine fremde `d3d9.dll` im Spielordner wird geschützt. Überschreibe keine fremden Dateien und tausche keine Spiel-EXE aus. Bei Problemen helfen die Spielversion, der Vertriebsweg und eine kurze Beschreibung. Stelle keine Protokolle, privaten Pfade, Spielstände oder ungeschwärzten Bildschirmfotos in öffentliche GitHub-Issues.
+Eine fremde `d3d9.dll` im Spielordner wird geschützt. Überschreibe keine fremden Dateien und tausche keine Spiel-EXE aus.
+
+Melde Fehler auf [meinem Discord](https://discord.gg/KzWw8BFdrS) oder [auf GitHub](https://github.com/devmaxson/TS3VR/issues). Eine Meldung genügt. Nenne die Modversion, die Spielversion, den Vertriebsweg und die Schritte bis zum Fehler. Bitte poste keine Protokolle, privaten Pfade, Spielstände oder Bildschirmfotos öffentlich.
 
 TS3VR ist kostenlos und unabhängig von EA. Der eigene Programmcode steht unter der [Mozilla Public License 2.0](LICENSE). In der [Bauanleitung](BUILDING.md) erfährst du, wie du die Mod selbst erstellst.
