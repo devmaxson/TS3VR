@@ -34,7 +34,7 @@ bool number(std::string_view s) {
 }
 bool permitted(std::string_view s) {
     for(auto token:{
-        "setup=0.2.0.9","setup=0.2.0.10","setup=0.2.0.11","setup=0.2.0.12","setup=0.2.0.13","setup=0.2.0.14","setup=0.2.0.15","setup=0.2.0.17","game=TS3W.exe","game=TS3.exe","win32-1.67.2.024037",
+        "setup=0.2.0.9","setup=0.2.0.10","setup=0.2.0.11","setup=0.2.0.12","setup=0.2.0.13","setup=0.2.0.14","setup=0.2.0.15","setup=0.2.0.18","game=TS3W.exe","game=TS3.exe","win32-1.67.2.024037",
         "mode=windows-d3d9","mode=vr-factory","present=dxgi.dll","present=dinput8.dll",
         "present=winmm.dll","present=version.dll","present=ddraw.dll","present=TS3Patch.asi",
         "runtime-v2","first-world-stereo","worldinfo-activated","worldinfo-not-ready",
