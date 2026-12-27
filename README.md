@@ -42,7 +42,8 @@ To update, repair or remove TS3VR, close the game and run setup again. You can k
 | Select | Point at a button, Sim or object and press the trigger. |
 | Find your controls | Turn your left palm towards you for household controls, wishes and modes. Turn it over for time, funds and queued actions. |
 | Tilt the panels on your hands | In **VR Options**, use **Hand panel angle** to tilt them towards your fingertips or wrists. Choose 0° to reset the angle. |
-| Show the pointer again | After six seconds of inactivity in the world, squeeze the trigger lightly to bring the pointer back. |
+| Turn in the VR Hub | Aim the right controller away from the screen, let the stick return to the center, then move it left or right. |
+| Show the pointer again | After six seconds of inactivity in the world, point at a control or squeeze the trigger lightly to bring the pointer back. |
 | Move a panel | Grip its edge, move it and let go. Bring it back to your hand to dock it. A shared queue follows the time controls. You can move the queue separately. |
 | Lock or unlock a panel | Hold the edge of a floating panel and hold the trigger. The edge turns gold when locked and briefly flashes green when unlocked. |
 | Open the options menu | Move the right stick to the left. On a Vive wand, touch the left side of the right trackpad. |

@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.2.0.18
+
+* Turning with the right stick in the VR Hub now works even if your left hand points at the screen.
+* The pointer stays visible over controls and returns when you aim at them.
+* The first tutorial panel opens in front of you. Selecting its Next arrow is easier near the edge.
+* Returning from Create a Sim keeps your town view in place. The camera now accounts for your viewing direction when moving to your Sim from the map or after moving in.
+
 ## v0.2.0.17
 
 * Adjust the angle of the panels on your hands in VR Options.

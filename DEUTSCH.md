@@ -2,7 +2,7 @@
 
 [English](README.md) · [Nutzungsbedingungen](PERMISSIONS.txt) · [Datenschutz](PRIVACY.md)
 
-Lade unter **Releases → v0.2.0.17 → Assets** die Datei **TS3VR-Setup.exe** herunter. Die von GitHub erstellten Archive enthalten den Quellcode. Zum Spielen genügt das Setup.
+Lade unter **Releases → v0.2.0.18 → Assets** die Datei **TS3VR-Setup.exe** herunter. Die von GitHub erstellten Archive enthalten den Quellcode. Zum Spielen genügt das Setup.
 
 ## Vor der Installation
 
@@ -30,7 +30,8 @@ Bei einer zu schmalen Auflösung bietet das Setup die automatische Anpassung an 
 | Haushalt, Wünsche und Modi aufrufen | Drehe die linke Handfläche zu dir. Auf dem Handrücken findest du Zeitsteuerung, Geld und Warteschlange. Die Bedienseite lässt sich spiegeln. |
 | Auswählen | Ziele mit der anderen Hand und drücke den Trigger. |
 | Handfenster neigen | Wähle in den **VR-Optionen** unter **Neigung der Handfenster** den Winkel zu den Fingerspitzen oder zum Handgelenk. Mit 0° stellst du den ursprünglichen Winkel wieder her. |
-| Zeigestrahl einblenden | Der Strahl verschwindet nach sechs Sekunden ohne Eingabe in der Spielwelt. Drücke den Trigger leicht, um ihn wieder einzublenden. |
+| Im VR-Hub drehen | Zeige mit dem rechten Controller am Bildschirm vorbei. Lass den Stick in die Mitte zurückkehren und bewege ihn dann nach links oder rechts. |
+| Zeigestrahl einblenden | Der Strahl verschwindet nach sechs Sekunden ohne Eingabe in der Spielwelt. Zeige auf eine Schaltfläche oder drücke den Trigger leicht, um ihn wieder einzublenden. |
 | Panel verschieben | Greife den Rand mit Grip, verschiebe ihn und lass los. Zum Andocken führst du das Panel zur gewünschten Handseite. |
 | Panel fixieren und lösen | Halte den Rand eines frei schwebenden Panels mit einer Hand und halte den Trigger gedrückt. Gold zeigt die Fixierung an. Beim Lösen leuchtet der Rand kurz grün. |
 | Welt bewegen und skalieren | Halte abseits der Fenster eine Grifftaste gedrückt und bewege die Hand. Mit beiden Grifftasten kannst du die Ansicht drehen. Ziehe die Hände auseinander, um näher heranzuzoomen. |
