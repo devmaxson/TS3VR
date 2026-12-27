@@ -11,7 +11,7 @@ namespace TS3VR.Options
 {
     internal struct Settings
     {
-        public int Mirrored, Scale, Turn, Eye, ActiveEye, Recenter, Smooth, Rate, MarkerPulse, DirectGrabs, PieAnchor, PieSize, PieStick;
+        public int Mirrored, Scale, Turn, Eye, ActiveEye, Recenter, Smooth, Rate, MarkerPulse, DirectGrabs, PieAnchor, PieSize, PieStick, WristAngle;
     }
 
     public sealed class Integration : Task
@@ -28,7 +28,8 @@ namespace TS3VR.Options
         public static int Mirrored, Scale, Turn, Eye, ActiveEye, Recenter, Smooth, Rate, MarkerPulse;
         public static int DefaultMirrored, DefaultScale, DefaultTurn, DefaultEye, DefaultSmooth, DefaultRate, DefaultMarkerPulse;
         public static int DirectGrabs=7, DefaultDirectGrabs=7;
-        public static int PieAnchor, DefaultPieAnchor, PieSize=100, DefaultPieSize=100, PieStick, DefaultPieStick;
+        public static int PieAnchor, DefaultPieAnchor, PieSize=92, DefaultPieSize=92, PieStick, DefaultPieStick;
+        public static int WristAngle, DefaultWristAngle;
         internal static Settings Read(bool factory)
         {
             Settings v=new Settings();
@@ -44,6 +45,7 @@ namespace TS3VR.Options
             v.PieAnchor=factory?DefaultPieAnchor:PieAnchor;
             v.PieStick=factory?DefaultPieStick:PieStick;
             v.PieSize=factory?DefaultPieSize:PieSize;
+            v.WristAngle=factory?DefaultWristAngle:WristAngle;
             return v;
         }
         internal static void Submit(Settings v)
@@ -51,7 +53,7 @@ namespace TS3VR.Options
             Mirrored=v.Mirrored; Scale=v.Scale; Turn=v.Turn;
             Eye=v.Eye; Smooth=v.Smooth; Rate=v.Rate; Recenter=v.Recenter; MarkerPulse=v.MarkerPulse;
             DirectGrabs=v.DirectGrabs;
-            PieStick=v.PieStick; PieAnchor=v.PieAnchor; PieSize=v.PieSize;
+            PieStick=v.PieStick; PieAnchor=v.PieAnchor; PieSize=v.PieSize; WristAngle=v.WristAngle;
             Result=0; Request=2;
         }
 
@@ -157,11 +159,12 @@ namespace TS3VR.Options
     {
         private readonly Settings initial, defaults;
         private readonly Button recenter, grabSims, grabLive, grabBuildBuy, pieStick;
-        private readonly ComboBox mirror, turn, eye, mode, rate, pieAnchor, pieSize;
+        private readonly ComboBox mirror, turn, eye, mode, rate, pieAnchor, pieSize, wristAngle;
         private readonly int[] turns = {30,45,60,90};
         private readonly int[] eyes = {100,85,70};
         private readonly int[] rates = {45,90,135};
-        private readonly int[] pieSizes = {75,85,100,115};
+        private readonly int[] pieSizes = {75,85,92,100,115};
+        private readonly int[] wristAngles = {-20,-15,-10,-5,0,5,10,15,20};
         private bool closing;
         internal bool Accepted;
         internal Settings Edited;
@@ -186,6 +189,8 @@ namespace TS3VR.Options
             pieStick=(Button)Child(0x6e76013d);
             pieAnchor=(ComboBox)Child(0x6e76013b);
             pieSize=(ComboBox)Child(0x6e76013c);
+            wristAngle=(ComboBox)Child(0x6e76013e);
+            foreach(int n in wristAngles) wristAngle.ValueList.Add((n>0?"+":"")+n.ToString()+"\u00b0",n);
             pieAnchor.ValueList.Add(Integration.Local("PieHand"),0);
             pieAnchor.ValueList.Add(Integration.Local("PieTarget"),1);
             foreach(int n in pieSizes) pieSize.ValueList.Add(n.ToString()+" %",n);
@@ -218,6 +223,7 @@ namespace TS3VR.Options
             pieStick.Selected=v.PieStick!=0;
             pieAnchor.CurrentSelection=(uint)v.PieAnchor;
             pieSize.CurrentSelection=(uint)Array.IndexOf(pieSizes,v.PieSize);
+            wristAngle.CurrentSelection=(uint)Array.IndexOf(wristAngles,v.WristAngle);
             eye.CurrentSelection=(uint)Array.IndexOf(eyes,v.Eye);
             RefreshLabels();
         }
@@ -237,7 +243,7 @@ namespace TS3VR.Options
             if (closing || mirror.CurrentSelection>1 || mode.CurrentSelection>1 ||
                 turn.CurrentSelection>=turns.Length || rate.CurrentSelection>=rates.Length ||
                 eye.CurrentSelection>=eyes.Length || pieAnchor.CurrentSelection>1 ||
-                pieSize.CurrentSelection>=pieSizes.Length) return;
+                pieSize.CurrentSelection>=pieSizes.Length || wristAngle.CurrentSelection>=wristAngles.Length) return;
             Settings v=initial;
             v.Mirrored=(int)mirror.CurrentSelection;
             v.Smooth=(int)mode.CurrentSelection;
@@ -248,6 +254,7 @@ namespace TS3VR.Options
             v.PieStick=pieStick.Selected?1:0;
             v.PieAnchor=(int)pieAnchor.CurrentSelection;
             v.PieSize=pieSizes[pieSize.CurrentSelection];
+            v.WristAngle=wristAngles[wristAngle.CurrentSelection];
             v.DirectGrabs=(grabSims.Selected?1:0) | (grabLive.Selected?2:0) | (grabBuildBuy.Selected?4:0);
             Edited=v;
             Accepted=true;
