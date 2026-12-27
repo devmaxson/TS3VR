@@ -6,6 +6,6 @@ Der eigene Programmcode von TS3VR steht unter der Mozilla Public License 2.0. De
 
 Setup und Mod schreiben technische Ereignisse auf diesen PC. TS3VR sendet sie nicht automatisch. Der Bericht kann Angaben zu Versionen, Sprache, Grafikchip, Prozessoranzahl, Speicher, VR-Auflösung, Spielmodus, Bildzeiten und Fehlercodes enthalten. Eine Gerätekombination kann wiedererkennbar sein.
 
-Unter „Fehlerbericht“ kannst du die Datei TS3VR-Support.txt prüfen. Sie enthält bis zu 256 KiB der jüngsten Einträge. Gib bei Bedarf nur diese Datei privat weiter. Teile weder den Installationsnachweis mit lokalen Pfaden noch Spielstände oder den gesamten Protokollordner öffentlich.
+Wähle im Setup „Bericht ansehen“, um den Bericht zu prüfen. Liegt ein Bericht vor, findest du die Datei TS3VR-Support.txt über „Datei im Ordner zeigen“. Sie enthält bis zu 256 KiB der jüngsten Einträge. Gib bei Bedarf nur diese Datei privat weiter. Teile weder den Installationsnachweis mit lokalen Pfaden noch Spielstände oder den gesamten Protokollordner öffentlich.
 
 Lokale Protokolle und Einstellungen können nach dem Entfernen erhalten bleiben. Zum Löschen des Verlaufs Spiel und Setup schließen und unter %LOCALAPPDATA%\TS3VR nur den Ordner Logs löschen. Beim nächsten Start können neue Protokolle entstehen.
