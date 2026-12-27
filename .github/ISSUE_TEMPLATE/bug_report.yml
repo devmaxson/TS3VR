@@ -11,7 +11,7 @@ body:
     id: version
     attributes:
       label: TS3VR version and game version
-      placeholder: "e.g. 0.2.0.16 and 1.67.2.024037"
+      placeholder: "e.g. 0.2.0.17 and 1.67.2.024037"
     validations:
       required: true
   - type: dropdown
