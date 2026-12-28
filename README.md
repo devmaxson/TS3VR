@@ -1,75 +1,81 @@
-# TS3VR · Unofficial VR Mod for The Sims 3
+# TS3VR: Unofficial VR Mod for The Sims 3
 
 The Sims 3, now in VR!
 
-TS3VR is a free, unofficial PC VR mod for The Sims 3 by **devmaxson**. Hold your neighbourhood in your hands, visit your Sims at home and furnish a room from inside it.
+TS3VR is a free, unofficial PC VR mod for The Sims 3 by **devmaxson**, with motion-controlled hands, physical interactions and VR menus.
 
 ## Download
 
-**Public beta v0.9.0** for The Sims 3 on Windows, game build **1.67.2.024037**. Setup checks the game files before installing. Other builds and storefront combinations are unverified.
-
-[Download TS3VR-Setup.exe](https://github.com/devmaxson/TS3VR/releases/download/v0.9.0/TS3VR-Setup.exe) · [Release notes and checksum](https://github.com/devmaxson/TS3VR/releases/tag/v0.9.0) · [Deutsche Anleitung](DEUTSCH.md)
+[Download TS3VR](https://github.com/devmaxson/TS3VR/releases)
 
 ## Installation
 
-1. Start The Sims 3 once, then close the game and launcher. Back up your saves.
-2. Download **TS3VR-Setup.exe** from [Releases](https://github.com/devmaxson/TS3VR/releases). You can check the unsigned installer against the SHA256SUMS.txt file for your release.
-3. Run setup, check the base game and player data folders and select **Install**.
-4. Connect your headset and start The Sims 3 the way you normally do. Open **VR Options** in the game to change the controls.
+1. Download the latest setup `.exe` from the [Releases page](https://github.com/devmaxson/TS3VR/releases).
+2. Start The Sims 3 once, then close the game and launcher. Back up your saves.
+3. Run the setup, check your game and player data folders and choose **Install**.
+4. Connect your headset and launch The Sims 3 as usual.
 
-For a guided introduction, choose **New Game**. Create a household or pick one from the library. If the game's tutorial is enabled, the VR instructions start after your household moves in.
+Choose **New Game** to learn the VR controls. If the game's tutorial is enabled, it starts once your household moves in. Open **VR Options** in the game to change the controls.
 
-Setup prepares the hands, control graphics, crystal and settings layout on your PC using your own copy of the game. It does not replace the game executable. You can still play on your monitor when no compatible headset is available.
-
-Already using TS3VR? Close the game and launcher, run the new setup and select **Update**. Your VR preferences stay in place. Setup also offers **Repair** and **Uninstall**. You can keep your VR preferences when you uninstall. Removing VR preferences does not reset the game's tutorial.
+Setup uses your game files to prepare the hands and interface on your PC. You can still play on your monitor when no compatible headset is available.
 
 ### Troubleshooting
 
-**Game starts on your monitor?** Connect the headset before starting the game. Check that the active OpenXR runtime supports 32-bit applications.
+**Game starts in flatscreen?** Connect your headset before launching the game. If you use SteamVR, check that it is running and set as your OpenXR runtime. Check that the runtime supports 32-bit applications. Run setup again, check the game folder and choose **Repair**.
 
 **Setup cannot find the game?** Choose the base game folder. Setup checks the files against the supported build. Leave any existing graphics wrapper in place and check compatibility before installing.
 
 **Windows blocked access to a folder?** Check Windows Security for the affected file and follow the instructions in setup. Keep your protection enabled.
 
+Run the latest setup and choose **Update** or **Repair**. To remove the mod, choose **Uninstall**. You can keep your VR settings for a later installation.
+
 ## Requirements
 
-* A copy of The Sims 3 for Windows. The supported build is **1.67.2.024037**. Expansion combinations have not all been tested.
-* 64-bit Windows, .NET Framework 4.8, a Vulkan-capable graphics driver and the game's DirectX 9 prerequisites.
-* An OpenXR headset, a runtime with 32-bit support and two tracked controllers.
+- The Sims 3 for Windows, version 1.67.2.024037
+- 64-bit Windows, .NET Framework 4.8 and the game's DirectX 9 prerequisites
+- A Vulkan-capable graphics driver
+- An OpenXR-compatible PC VR headset, an OpenXR runtime with 32-bit support and two tracked controllers
 
-### Beta limitations
-
-Keep the desktop game window accessible. If a colour picker or prompt is missing in VR, use the mouse in the desktop window or press Esc to close the dialog. Distant buildings may look simpler in the town overview. This exact build has not yet been tested in a headset.
+This is a public beta. Setup checks the game files before installing. Other game builds and individual storefronts remain unverified.
 
 ## Controls
 
+The controls below use Quest button names. Open **VR Options** to change how you use the pie menu and adjust the angle of your hand panels.
+
 | Action | How to do it |
 | --- | --- |
-| Move around | Hold a grip button away from a panel and move your hand. Lift your hand to move towards the ground. |
-| Turn and zoom | Hold both grips. Turn your hands around each other to rotate the view. Move them apart to zoom in or together to zoom out. |
-| Select | Point at a button, Sim or object and press the trigger. |
+| Move around | Hold **Grip** away from a panel and move your hand. Lift your hand to move towards the ground. |
+| Turn and zoom | Hold both **Grip** buttons. Turn your hands around each other to rotate the view. Move them apart to zoom in or together to zoom out. |
+| Select | Point at a button, Sim or object and press **Trigger**. |
 | Find your controls | Turn your left palm towards you for household controls, wishes and modes. Turn it over for time, funds and queued actions. |
 | Tilt the panels on your hands | In **VR Options**, use **Hand panel angle** to tilt them towards your fingertips or wrists. Choose 0° to reset the angle. |
-| Turn in the VR Hub | Aim the right controller away from the screen, let the stick return to the center, then move it left or right. |
-| Show the pointer again | After six seconds of inactivity in the world, point at a control or squeeze the trigger lightly to bring the pointer back. |
-| Move a panel | Grip its edge, move it and let go. Bring it back to your hand to dock it. A shared queue follows the time controls. You can move the queue separately. |
-| Lock or unlock a panel | Hold the edge of a floating panel and hold the trigger. The edge turns gold when locked and briefly flashes green when unlocked. |
-| Open the options menu | Move the right stick to the left. On a Vive wand, touch the left side of the right trackpad. |
-| Use the pie menu | Hold the trigger, point at an action and release it. With **Use stick** enabled in **VR Options**, tap the trigger, choose an action with the same controller’s stick or touchpad and tap the trigger again. |
+| Turn in the VR Hub | Aim the right controller away from the screen, let the stick return to the centre, then move it left or right. |
+| Show the pointer again | After six seconds of inactivity in the world, point at a control or squeeze **Trigger** lightly to bring the pointer back. |
+| Move a panel | Hold **Grip** on its edge, move it and let go. Bring it back to your hand to dock it. A shared queue follows the time controls. You can move the queue separately. |
+| Lock or unlock a panel | Hold **Grip** on the edge of a floating panel and hold **Trigger**. The edge turns gold when locked and briefly flashes green when unlocked. |
+| Open the options menu | Move the **right stick** to the left. On a Vive wand, touch the left side of the right trackpad. |
+| Use the pie menu | Hold **Trigger**, point at an action and release it. With **Use stick** enabled in **VR Options**, tap **Trigger**, choose an action with the same controller’s stick or touchpad and tap **Trigger** again. |
+
+## Known issues
+
+- Some buildings look less detailed in the town overview
+- A colour picker or prompt can be missing in VR. Use the mouse in the desktop game window or press Esc to close the dialog
 
 ## Bugs and feedback
 
-Post on [my Discord](https://discord.gg/KzWw8BFdrS) or [report an issue on GitHub](https://github.com/devmaxson/TS3VR/issues). English and German are both welcome. One report is enough.
+If you run into any bugs or have feedback, use [GitHub Issues](https://github.com/devmaxson/TS3VR/issues) or join [my Discord](https://discord.gg/KzWw8BFdrS).
 
 ### What to attach
 
-Include the mod version, game build, headset, runtime and the steps that reproduce the problem. Tell us what you expected and what happened. Leave screenshots and support reports out of public issues.
+**Setup failed?** Paste the error message and tell me which version of The Sims 3 you have.
 
-### Find your support report
+**Something went wrong in VR?** Tell me what you were doing and whether the headset and monitor showed the same thing. Include your headset and OpenXR runtime.
 
-In setup, select **View report**. If a report is available, select **Show file in folder** to find `TS3VR-Support.txt`.
+1. Close the game after the problem and leave it closed.
+2. Run setup and choose **View report**.
+3. If a report is available, choose **Show file in folder** to find **TS3VR-Support.txt**.
 
-Keep reports, file paths and saved games out of public issues. Nothing is sent automatically. See [Privacy](PRIVACY.md) and [Security](SECURITY.md).
+TS3VR saves the report on your PC. Check it for personal details before sharing it privately. Keep reports, screenshots, file paths and saved games out of public issues. If you can't find a report, you can still report the bug. See [Privacy](PRIVACY.md) and [Security](SECURITY.md).
 
 Happy Simming!
 

@@ -1,13 +1,17 @@
 # Changelog
 
-## v0.9.0 · Public beta
+## 0.9.0
 
-* Explore your neighbourhood in VR. Use one grip to move through town and both grips to turn or zoom.
-* Point at Sims and objects to interact. Choose actions with the pointer or enable stick selection in VR Options.
-* Check your household, wishes, time and action queue on your hands. Move panels into the world, lock them in place or dock them again.
-* Start a new game to learn the VR controls during the game's introduction. Try creating a Sim, moving in a household or furnishing a home.
-* Install, update, repair or remove TS3VR with one setup. Required game resources are prepared locally. Support reports stay on your PC.
+- Initial release of TS3VR
+- Explore your town in VR. Use one grip to move around and both grips to turn and zoom
+- Point at a Sim or an object to interact with it. You can also use the thumbstick to select actions in the pie menu
+- Check your household and wishes on your left palm. Turn your hand over to see the time, household funds and queued actions
+- Move panels around, lock them in place or dock them on your hands
+- Create a Sim, move into a house and furnish it in VR
+- Learn the VR controls in the tutorial after moving in a household in a new game
+- Windows installer with automatic setup, updates, repair and uninstall
 
-### Changes since the private preview
+### Known issues in 0.9.0
 
-Setup, Windows and support reports now use the same release number. The gameplay and controls from the last preview are unchanged. Existing preview users can update in place.
+- Some buildings look less detailed in the town overview
+- A colour picker or prompt can be missing in VR. Use the mouse in the desktop game window or press Esc to close the dialog
