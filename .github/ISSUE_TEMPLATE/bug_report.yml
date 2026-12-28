@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        This issue is public. Describe the problem in English or German.
+        This issue is public. Describe what you were doing and what happened.
         Keep reports, file paths, screenshots, account details and saves private.
   - type: input
     id: version
