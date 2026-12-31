@@ -4,9 +4,11 @@ The Sims 3, now in VR!
 
 TS3VR is a free, unofficial PC VR mod for The Sims 3 by **devmaxson**, with motion-controlled hands, physical interactions and VR menus.
 
+[Join my Discord](https://discord.gg/KzWw8BFdrS) for updates on TS3VR and my other VR mods.
+
 ## Download
 
-[Download TS3VR](https://github.com/devmaxson/TS3VR/releases)
+[Download TS3VR](https://github.com/devmaxson/TS3VR/releases) · [Controls](#controls) · [Bugs and feedback](#bugs-and-feedback)
 
 ## Installation
 
