@@ -85,7 +85,7 @@ struct ControllerPiePresentationState {
     std::array<UiVec,2> selection_contact{};
     bool target_anchored=false;
     float scale=1.f;
-    std::array<bool,2> ray_contact{};
+    std::array<bool,2> ray_contact{},ray_on_option{};
 };
 
 void controller_input_adapter_set_pie_input_plane(const SpatialPieInputPlane& plane);
@@ -105,6 +105,11 @@ inline constexpr uint32_t kLessonCard=0x54535074u;
 inline constexpr uint32_t kLessonExit=0x54535075u;
 inline constexpr uint32_t kLessonTarget=0x54535076u;
 inline constexpr uint32_t kLessonBody=0x54535077u;
+inline constexpr uint32_t kLessonPractice=0x54535078u;
+// Local navigation uses fresh input edges, never a mouse click on Stock.
+inline std::atomic<unsigned> lesson_practice_next{0},lesson_practice_tags{0};
+inline std::atomic<bool> lesson_teaching_tags{false};
+inline std::atomic<uint64_t> lesson_held_object{0},lesson_rotated_object{0};
 struct ControllerSpatialUiSurface {
     bool active = false;
     bool ray_enabled = true; // renderer chooses Touch-first attached hand UI

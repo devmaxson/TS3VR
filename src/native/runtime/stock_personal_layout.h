@@ -5,7 +5,29 @@
 #include <cstdint>
 #include <vector>
 namespace ts3vr {
+// Only the confirmed, visible CAS family page owns the full photo and
+// footer as one surface. Never enlarge a normal category or a pet palette.
+inline constexpr bool cas_photo_layout(bool family_page,float width,float height){
+    return family_page && width>0 && height>0 && width>height;
+}
+inline constexpr float cas_photo_width=.82f;
+inline constexpr float cas_photo_depth=.74f;
 struct StockUiPiece {float left=0,top=0,right=0,bottom=0;};
+// A notification's sliding page and its fixed tab can share a batch.
+// Intersect each primitive with the viewport before merging the bounds:
+// the page may be entirely offscreen while the tab is still clickable.
+struct NotificationInk {
+    StockUiPiece area{};
+    bool visible=false;
+    void include(StockUiPiece part,float width,float height){
+        part.left=std::max(0.f,part.left);part.top=std::max(0.f,part.top);
+        part.right=std::min(width,part.right);part.bottom=std::min(height,part.bottom);
+        if(!(part.right>part.left && part.bottom>part.top))return;
+        if(!visible){area=part;visible=true;return;}
+        area.left=std::min(area.left,part.left);area.top=std::min(area.top,part.top);
+        area.right=std::max(area.right,part.right);area.bottom=std::max(area.bottom,part.bottom);
+    }
+};
 // The CAS page and palette can reserve space far beyond their artwork.
 // Accumulate a bounded silhouette while the renderer already has Stock's
 // owned vertices. Do not fetch a texture or walk the UI again on every frame.

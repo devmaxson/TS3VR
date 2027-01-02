@@ -471,7 +471,7 @@ bool hand_ui_wish_offer_art_ready(){
 IDirect3DTexture9* intro_card_texture(IDirect3DDevice9* device,const IntroCard& c,float& h){
     if(!device||c.body.empty()||!initialize_painter())return nullptr;
     if(intro_texture && c.body==last_card.body && c.title==last_card.title && c.next==last_card.next && c.next_state==last_card.next_state &&
-       c.gesture==last_card.gesture && c.phase==last_card.phase &&
+       c.gesture==last_card.gesture && c.exercise==last_card.exercise && c.phase==last_card.phase &&
        c.profile==last_card.profile && c.left_profile==last_card.left_profile){
         h=card_height;return intro_texture;
     }
@@ -529,7 +529,7 @@ IDirect3DTexture9* intro_card_texture(IDirect3DDevice9* device,const IntroCard& 
             g.DrawString(part.text.c_str(),INT(part.text.size()),&body,RectF(left,y,column,part.height),&format,&ink);
             y+=part.height;
             if(layout.diagram){
-                const float center=i+1<layout.count?y+lesson_between*.5f:h-lesson_diagram_y_offset(c.gesture);
+                const float center=i+1<layout.count?y+lesson_between*.5f:h-lesson_diagram_y_offset(c);
                 draw_lesson_diagram(g,c,center,part.cue);
                 y+=lesson_between;
             }

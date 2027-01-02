@@ -125,7 +125,7 @@ struct Painter {
         const float pulse=left?float(std::min(phase%8,8-phase%8)):0;
         g.TranslateTransform(center+side[profile]+(left?8-pulse:0),top[profile]+(left?3:0));
         g.ScaleTransform(.65f,.65f);
-        arrow(0,0,36,left?180.f:-90.f);
+        arrow(0,0,36,left?180.f:direction==Cue::down?90.f:-90.f);
         g.Restore(saved);
     }
     void sofa(float x){
@@ -252,20 +252,23 @@ struct Painter {
 
 // The existing VR paragraph delimiters pair optional advice with its own
 // drawing. These are parts of one card. They never advance the game tutorial.
-enum class LessonCue { action, pages, pin, detach, stretch, bend };
+enum class LessonCue { action, pages, pin, detach, window, stretch, bend };
 constexpr float lesson_diagram_height=124;
 constexpr float lesson_diagram_bottom=73;
 constexpr float lesson_between=98;
 constexpr bool lesson_wide_diagram(unsigned gesture) {
-    return gesture==2||gesture==4||gesture==5||gesture==8||gesture==11;
+    return gesture==14||gesture==2||gesture==4||gesture==5||gesture==8||gesture==11;
 }
 constexpr float lesson_diagram_y_offset(unsigned gesture) {
     // Reserve Next's row for wider illustrations even before Next appears.
     return lesson_wide_diagram(gesture)?126.f:lesson_diagram_bottom;
 }
+constexpr float lesson_diagram_y_offset(const IntroCard& c) {
+    return c.exercise!=ts3vr::LessonExercise::none && c.next?126.f:lesson_diagram_y_offset(c.gesture);
+}
 bool has_lesson_diagram(const IntroCard& c) {
     // The catalog selection remains available with only the right profile.
-    return c.profile<4 && ((c.gesture>=1 && c.gesture<=17)||c.gesture==20) &&
+    return c.profile<4 && ((c.gesture>=1 && c.gesture<=17)||(c.gesture>=20&&c.gesture<=24)) &&
            (!lesson_uses_both_hands(c.gesture)||c.gesture==17||c.left_profile<4) && lesson_art::sheet().ready;
 }
 
@@ -288,14 +291,15 @@ LessonLayout layout_lesson(const IntroCard& c,float start,float limit,Measure me
     const auto first=c.body.find(L'~');
     const auto second=first==std::wstring::npos?first:c.body.find(L'~',first+1);
     const bool paired=c.gesture==17 && c.left_profile<4 && second!=std::wstring::npos;
-    const bool split=c.gesture==7 || c.gesture==15 || c.gesture==16 || paired;
+    const bool split=c.gesture==14 || c.gesture==23 || c.gesture==7 || c.gesture==15 || c.gesture==16 || paired;
     if(result.diagram && split && first>0 && first!=std::wstring::npos &&
        first+1<c.body.size() && (!paired || (second>first+1 && second+1<c.body.size()))){
         rows[0].text=lesson_display_text(c.body.substr(0,first));
         rows[1].text=lesson_display_text(c.body.substr(first+1,paired?second-first-1:std::wstring::npos));
         result.count=2;
         if(c.gesture==7)rows[1].cue=LessonCue::pin;
-        if(c.gesture==15)rows[0].cue=LessonCue::pages;
+        if(c.gesture==15 || c.gesture==23)rows[0].cue=LessonCue::pages;
+        if(c.gesture==14)rows[1].cue=LessonCue::window;
         if(c.gesture==16)rows[1].cue=LessonCue::detach;
         if(paired){
             rows[1].cue=LessonCue::stretch;
@@ -304,7 +308,18 @@ LessonLayout layout_lesson(const IntroCard& c,float start,float limit,Measure me
             result.count=3;
         }
     }else rows[0].text=lesson_display_text(c.body);
-    const float bottom=result.diagram?lesson_diagram_height+lesson_diagram_y_offset(c.gesture)-lesson_diagram_bottom:c.next?112.f:58.f;
+    using E=ts3vr::LessonExercise;
+    switch(c.exercise){
+    case E::pin:case E::unpin:rows[0].cue=LessonCue::pin;break;
+    case E::detach:case E::dock:rows[0].cue=LessonCue::detach;break;
+    case E::stretch:rows[0].cue=LessonCue::stretch;break;
+    case E::bend:rows[0].cue=LessonCue::bend;break;
+    case E::moveWindow:rows[0].cue=LessonCue::window;break;
+    case E::hideTags:case E::showTags:case E::findNeeds:case E::chooseNeeds:case E::openNeeds:case E::closeNeeds:
+        rows[0].cue=LessonCue::pages;break;
+    default:break;
+    }
+    const float bottom=result.diagram?lesson_diagram_height+lesson_diagram_y_offset(c)-lesson_diagram_bottom:c.next?112.f:58.f;
     for(;;){
         result.height=start+bottom+(result.count-1)*lesson_between;
         for(unsigned i=0;i<result.count;++i){
@@ -321,13 +336,16 @@ LessonLayout layout_lesson(const IntroCard& c,float start,float limit,Measure me
 // Every illustration has the same horizontal centre whether Next is drawn
 // or not. Wider gestures keep the entire button row free below them.
 constexpr int lesson_diagram_offset(const IntroCard& c,LessonCue cue=LessonCue::action){
+    if(c.exercise==ts3vr::LessonExercise::rotate || c.exercise==ts3vr::LessonExercise::openMood ||
+       c.exercise==ts3vr::LessonExercise::readMood)return 251-154;
+    if(c.exercise==ts3vr::LessonExercise::pickup||c.exercise==ts3vr::LessonExercise::place)return 251-122;
     if(cue==LessonCue::pages)return 251-154;
     if(cue!=LessonCue::action)return 251-154;
     const int anchor=251;
     switch(c.gesture){
     case 1:return anchor-122;
     case 2:case 4:return anchor-159;
-    case 3:case 6:case 7:case 10:case 12:case 14:case 15:case 16:case 17:return anchor-122;
+    case 3:case 6:case 7:case 10:case 12:case 14:case 15:case 16:case 17:case 21:case 23:return anchor-122;
     case 9:return anchor-126;
     case 13:return anchor-154;
     default:return anchor-154;
@@ -348,17 +366,36 @@ void draw_lesson_diagram(Graphics& g,const IntroCard& c,float y,LessonCue cue=Le
     };
     switch(cue){
     case LessonCue::pin:
+        if(c.exercise==ts3vr::LessonExercise::pin||c.exercise==ts3vr::LessonExercise::unpin){
+            right(101,Cue::both);
+            art.panel(202,c.exercise==ts3vr::LessonExercise::pin?Panel::locked:Panel::released);
+            break;
+        }
         art.panel(58,Panel::locked);
         right(154,Cue::both);
         art.panel(250,Panel::released);
         break;
+    case LessonCue::window:
+        right(58,Cue::squeeze);
+        art.arrow(144,0,56,0,true);
+        art.panel(238,Panel::free);
+        break;
     case LessonCue::detach:
         art.panel(70,Panel::free);
-        art.arrow(164,0,62,0,true);
+        if(c.exercise==ts3vr::LessonExercise::dock)art.arrow(164,0,62,180);
+        else if(c.exercise==ts3vr::LessonExercise::detach)art.arrow(164,0,62,0);
+        else art.arrow(164,0,62,0,true);
         right(254,Cue::squeeze);
         break;
     case LessonCue::pages:
-        art.direction(154,c.profile,Cue::up);
+        if(c.exercise==ts3vr::LessonExercise::chooseNeeds){
+            right(154,Cue::stick);
+            const auto pose=g.Save();
+            g.TranslateTransform(184.f,c.profile==3?-18.f:-28.f);
+            g.ScaleTransform(.7f,.7f);art.arrow(0,0,48,0,true);
+            g.Restore(pose);break;
+        }
+        art.direction(154,c.profile,(c.gesture==23||c.exercise==ts3vr::LessonExercise::closeNeeds)?Cue::down:Cue::up);
         break;
     case LessonCue::stretch:case LessonCue::bend:
         if(c.left_profile<4){
@@ -369,7 +406,22 @@ void draw_lesson_diagram(Graphics& g,const IntroCard& c,float y,LessonCue cue=Le
         }
         break;
     case LessonCue::action:
+        using E=ts3vr::LessonExercise;
+        if(c.exercise==E::inspectWish){art.aim_hand(156,c.profile,Cue::aim);break;}
+        if(c.exercise==E::pickup || c.exercise==E::place){
+            art.aim_hand(156,c.profile,Cue::select);break;
+        }
+        if(c.exercise==E::rotate){art.turn(94,false,true);right(154,Cue::aim);break;}
+        if(c.exercise==E::openMood||c.exercise==E::readMood){
+            const bool open=c.exercise==E::openMood;
+            using Target=lesson_art::Painter::Target;
+            art.aim_hand(188,c.profile,open?Cue::select:Cue::aim,open?Target::expand:Target::mood);
+            break;
+        }
         switch(c.gesture){
+        case 24:
+            art.direction(154,c.profile,Cue::down);
+            break;
         case 20:
             art.arrow(113,0,54,-90);
             right(189,Cue::squeeze);
@@ -383,9 +435,12 @@ void draw_lesson_diagram(Graphics& g,const IntroCard& c,float y,LessonCue cue=Le
             art.turn(77,false);
             art.turn(241,true);
             break;
-        case 5:
+        case 5:case 22:
             pair(92,216);
-            art.arrow(154,0,48,0,true);
+            if(c.exercise==E::zoomOut||c.gesture==22){
+                art.arrow(137,0,26,0);
+                art.arrow(171,0,26,180);
+            }else art.arrow(154,0,48,0,true);
             break;
         case 7:case 12:
             art.aim_hand(156,c.profile,Cue::aim);
@@ -408,7 +463,7 @@ void draw_lesson_diagram(Graphics& g,const IntroCard& c,float y,LessonCue cue=Le
             art.direction(154,c.profile,Cue::left,c.phase);
             break;
         }
-        case 3:case 6:case 10:case 14:case 15:case 16:case 17:
+        case 3:case 6:case 10:case 14:case 15:case 16:case 17:case 21:case 23:
             art.aim_hand(156,c.profile,Cue::select);
             break;
         }

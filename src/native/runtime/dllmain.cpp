@@ -5,6 +5,7 @@
 #include "window_support.h"
 #include "log.h"
 #include "openxr_probe.h"
+#include <openxr/openxr.h>
 #include "win32_util.h"
 
 #include <windows.h>
@@ -36,8 +37,12 @@ extern "C" ts3vr::Direct3DFactory WINAPI Ts3vrStartApplicationLocalV2(
         [](const std::string& line) { Log::instance().write("openxr",line); });
     start_result("xr-result",probe.final_result);
     if (!probe.loader_loaded) { start_event("xr-loader-unavailable"); return nullptr; }
-    if (!probe.instance_created) { start_event("xr-instance-unavailable"); return nullptr; }
-    if (!probe.hmd_system_available) { start_event("no-headset"); return nullptr; }
+    // The short-lived probe and the real Vulkan instance are separate.
+    // If a waking runtime failed the probe, give the real instance one
+    // chance. Never skip its own instance, system or graphics checks.
+    const bool retry_runtime = probe.final_result==XR_ERROR_RUNTIME_FAILURE && probe.vulkan_extension_available;
+    if (!probe.instance_created && !retry_runtime) { start_event("xr-instance-unavailable"); return nullptr; }
+    if (!probe.hmd_system_available && !retry_runtime) { start_event("no-headset"); return nullptr; }
     if (!probe.vulkan_extension_available) { start_event("xr-vulkan-unavailable"); return nullptr; }
     // The XR action set is decided at instance creation, before game observers.
     openxr_session_set_controller_input_enabled(controller_input_requested());

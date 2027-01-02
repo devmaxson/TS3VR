@@ -986,8 +986,16 @@ IDirect3DDevice9* validatedDevice = nullptr;
 std::atomic<DWORD> validatedWorldThread{};
 bool create_session_resources() {
     XrResult result=XR_SUCCESS;
-    try{vkReq.query(p_get_instance_proc_addr,instance,system_id);vkReq.validate(vkTransport,vkFactory.Get());session=vkReq.session(vkTransport);}
-    catch(const std::exception& e){Log::instance().write("vk-study",e.what());return false;}
+    try {
+        vkReq.stage=10;
+        vkReq.query(p_get_instance_proc_addr,instance,system_id);
+        vkReq.validate(vkTransport,vkFactory.Get());
+        vkReq.stage=11;
+        session=vkReq.session(vkTransport);
+    } catch(const std::exception& e){
+        if(!consecutiveCreateFailures)start_result("xr-attach-stage",vkReq.stage);
+        Log::instance().write("vk-study",e.what());return false;
+    }
     start_event("xr-session-created");
     Log::instance().write("xr-session","xrCreateSession=0 Vulkan DXVK");
     XrReferenceSpaceCreateInfo space_info{XR_TYPE_REFERENCE_SPACE_CREATE_INFO};
@@ -1097,7 +1105,14 @@ void ensure_system_and_session() {
     system_info.formFactor = XR_FORM_FACTOR_HEAD_MOUNTED_DISPLAY;
     const XrResult result = p_get_system(instance, &system_info, &system_id);
     Log::instance().write("xr-session", "xrGetSystem(HMD)=" + std::to_string(result));
-    if (result == XR_ERROR_FORM_FACTOR_UNAVAILABLE) return;
+    if (result == XR_ERROR_FORM_FACTOR_UNAVAILABLE) {
+        static bool reportedUnavailable=false;
+        if(!reportedUnavailable){
+            start_result("xr-system-error",result);
+            reportedUnavailable=true;
+        }
+        return;
+    }
     if (XR_FAILED(result) || !create_session_resources()) {
         if (!consecutiveCreateFailures) {
             if (XR_FAILED(result)) start_result("xr-system-error",result);
@@ -1637,7 +1652,9 @@ bool openxr_study_attach(IDirect3DDevice9* d){
             next_system_retry=0;initialization_failed=false;consecutiveCreateFailures=0;
         }
         if(!vkAttached){
+            vkReq.stage=1;
             vkTransport.attach(d);
+            vkReq.stage=2;
             Microsoft::WRL::ComPtr<IDirect3D9> factory;vkstudy::hrcheck(d->GetDirect3D(&factory),"GetDirect3D");
             vkReq.validate(vkTransport,factory.Get());vkFactory=factory;validatedDevice=d;vkAttached=true;
             validatedWorldThread.store(GetCurrentThreadId(),std::memory_order_release);
@@ -1653,8 +1670,11 @@ bool openxr_study_attach(IDirect3DDevice9* d){
                 " diagnostics="+(frame_pipeline::record?"1":"0"));
             Log::instance().write("vk-study",std::string("matched physical device ")+vkTransport.properties.deviceName+" family="+std::to_string(vkTransport.family)+" index="+std::to_string(vkTransport.index));
         }
-        ensure_system_and_session();return session!=XR_NULL_HANDLE && !initialization_failed;
+        if(sessionRetireRequested || initialization_failed) return false;
+        ensure_system_and_session();
+        return session!=XR_NULL_HANDLE && !sessionRetireRequested && !initialization_failed;
     }catch(const std::exception& e){
+        start_result("xr-attach-stage",vkAttached ? 9 : vkReq.stage);
         if(!vkAttached) vkTransport.close();
         Log::instance().write("vk-study",e.what());return false;
     }

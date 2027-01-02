@@ -138,7 +138,7 @@ uint32_t editor_window_handle(Address window) {
     const auto handle=addr?word(addr):0;
     return (handle&0xff000000u)==0x30000000u?handle:0;
 }
-size_t read_editor_windows(bool cas, StockEditorPane pane, uint32_t* handles, size_t capacity) {
+size_t read_editor_windows(bool cas, StockEditorPane pane, uint32_t* handles, size_t capacity, uint32_t& family_page) {
     const Address base = reinterpret_cast<Address>(GetModuleHandleW(nullptr));
     static constexpr unsigned char prefix[]{0x81,0xec,0x18,0x04,0,0,0x53,0x8b,0x9c};
     if (memcmp(reinterpret_cast<void*>(base+0xA6FA90), prefix, sizeof(prefix))) return 0;
@@ -156,6 +156,8 @@ size_t read_editor_windows(bool cas, StockEditorPane pane, uint32_t* handles, si
         const auto add_page_chain = [&](Address page) {
             for (unsigned depth=0; page && depth<6; ++depth) {
                 add(page);
+                if (pane==StockEditorPane::Page && class_named(object_class(page),ns,"CAF"))
+                    family_page=editor_window_handle(page);
                 auto child = reference(page,"mActiveChild");
                 if (!child) child = reference(page,"mActiveNode");
                 if (child == page) break;
@@ -628,7 +630,8 @@ bool stock_exit_committed() {
     } __except(EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 
-StockWorldPresentation stock_world_presentation(bool* town_lot) {
+StockWorldPresentation stock_world_presentation(bool* town_lot,bool* build_buy) {
+    if(build_buy)*build_buy=false;
     if(town_lot)*town_lot=false;
     __try {
         const auto base=reinterpret_cast<Address>(GetModuleHandleW(nullptr));
@@ -646,7 +649,9 @@ StockWorldPresentation stock_world_presentation(bool* town_lot) {
             const auto inner_name=word(child_class+0x34);
             // Both native build and buy retain EditTownState (id 14) as
             // their return state, even after switching tools on the lot.
-            if(town_lot && (named(inner_name,"BuildModeState") || named(inner_name,"BuyModeState"))){
+            const bool construction=named(inner_name,"BuildModeState") || named(inner_name,"BuyModeState");
+            if(build_buy)*build_buy=construction;
+            if(town_lot && construction){
                 const auto back=member(child,"mReturnState");
                 *town_lot=back && word(back)==14;
             }
@@ -898,7 +903,7 @@ StockLesson stock_lesson(int motion,int& step){
             const auto wake=existing_static_address(base,bridge,"LessonWake");
             if(state&&wake){
                 const int current=int(word(state));
-                if(current>0&&current<=19)step=current;
+                if(current>0&&(current<=19||current==21))step=current;
                 if(motion && (motion==step || -motion==step)){
                     const auto input=existing_static_address(base,bridge,"LessonInput");
                     if(input)InterlockedExchange(reinterpret_cast<volatile LONG*>(input),motion);
@@ -934,9 +939,9 @@ uint32_t stock_cas_colour_dialog(){
         return 0;
     } __except(EXCEPTION_EXECUTE_HANDLER){return 0;}
 }
-size_t stock_editor_ui_windows(bool cas, StockEditorPane pane, uint32_t* handles, size_t capacity) {
+size_t stock_editor_ui_windows(bool cas, StockEditorPane pane, uint32_t* handles, size_t capacity, uint32_t& family_page) {
     if (!handles || !capacity || capacity>64 || pane>=StockEditorPane::Count) return 0;
-    __try { return read_editor_windows(cas,pane,handles,capacity); }
+    __try { return read_editor_windows(cas,pane,handles,capacity,family_page); }
     __except(EXCEPTION_EXECUTE_HANDLER) { return 0; }
 }
 uint32_t stock_cas_species() {
@@ -1317,6 +1322,14 @@ bool stock_world_info_click(uint32_t index,uint32_t generation,float x,float y,u
     } __except(EXCEPTION_EXECUTE_HANDLER){return false;}
 }
 
+bool stock_notification_map_hint(){
+    __try{
+        const auto base=reinterpret_cast<Address>(GetModuleHandleW(nullptr));
+        const auto c=loaded_ui_class(base,"Bridge","TS3VR.WorldInfo","TS3VR.WorldInfo");
+        const auto field=c?existing_static_address(base,c,"NotificationMapHint"):0;
+        return field && *reinterpret_cast<const unsigned char*>(field)==1;
+    }__except(EXCEPTION_EXECUTE_HANDLER){return false;}
+}
 bool stock_notification_open(){
     const auto base=reinterpret_cast<Address>(GetModuleHandleW(nullptr));
     const auto klass=loaded_ui_class(base,"NotificationManager");
@@ -1636,7 +1649,7 @@ bool stock_tooltip_context(bool active,StockTooltipContext& out){
     }__except(EXCEPTION_EXECUTE_HANDLER){return false;}
 }
 bool stock_ui_hint(unsigned kind,wchar_t* out,size_t count){
-    const char* names[]={"GripTip0","GripTip1","GripTip2","GripTip3","GripTip4","DrawerTip","LessonHint","LessonWelcome","LessonSeatStick"};
+    const char* names[]={"GripTip0","GripTip1","GripTip2","GripTip3","GripTip4","DrawerTip","LessonHint","LessonWelcome","LessonSeatStick","LessonOverview","LessonTags"};
     if(!out || !count || kind>=std::size(names))return false;
     __try{
         const auto base=reinterpret_cast<Address>(GetModuleHandleW(nullptr));

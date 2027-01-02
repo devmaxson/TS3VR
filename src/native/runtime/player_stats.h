@@ -52,6 +52,29 @@ struct Window {
             names[unsigned(section)],frames,sum/1000,sum/frames,peak,slow,stalls,errors)>0;
     }
 };
+// Coalesce activity over a short interval. These are independent flags,
+// not paired gestures. No coordinates, raw analog values or input history.
+struct GripSummary {
+    enum Bits:unsigned { One=1,Two=2,Blocked=4,Moved=8,Zoom=16,Pin=32 };
+    std::atomic<unsigned> flags{0};
+    std::atomic<uint64_t> next{0};
+    void observe(bool left,bool right,bool blocked,bool moved,bool zoom,bool pin) noexcept {
+        if(!left && !right)return;
+        const unsigned mask=(left&&right?Two:One)|(blocked?Blocked:0u)|(moved?Moved:0u)|
+                            (zoom?Zoom:0u)|(pin?Pin:0u);
+        if((flags.load(std::memory_order_relaxed)&mask)!=mask)flags.fetch_or(mask,std::memory_order_relaxed);
+    }
+    bool take(uint64_t us,char (&line)[180]) noexcept {
+        if(!flags.load(std::memory_order_relaxed))return false;
+        auto at=next.load(std::memory_order_relaxed);
+        if(us<at || !next.compare_exchange_strong(at,us+2000000,std::memory_order_relaxed))return false;
+        const auto mask=flags.exchange(0,std::memory_order_relaxed);
+        if(!mask)return false;
+        return sprintf_s(line,"grip one=%d two=%d blocked=%d moved=%d zoom=%d pin=%d",
+            !!(mask&One),!!(mask&Two),!!(mask&Blocked),!!(mask&Moved),!!(mask&Zoom),!!(mask&Pin))>0;
+    }
+};
+inline GripSummary grip;
 inline void sample(Section section, HRESULT hr) noexcept {
     static thread_local Window w;
     static thread_local unsigned failures=0;
@@ -62,6 +85,7 @@ inline void sample(Section section, HRESULT hr) noexcept {
     char line[180];
     const uint64_t us=(tick.QuadPart/hz)*1000000ULL+(tick.QuadPart%hz)*1000000ULL/hz;
     if(w.tick(section,us,FAILED(hr),line))start_event(line);
+    if(grip.take(us,line))start_event(line);
     static thread_local SceneMarker marker;
     if(marker.change(section,us) && sprintf_s(line,"scene=%s",names[unsigned(section)])>0)start_event(line);
 }

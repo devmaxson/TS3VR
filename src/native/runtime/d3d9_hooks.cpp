@@ -61,6 +61,7 @@
 #include "frontend_theme.h"
 #include "log.h"
 #include "openxr_session.h"
+#include "xr_start_policy.h"
 #include "win32_util.h"
 
 #include <windows.h>
@@ -266,6 +267,7 @@ float spatial_pie_width_meters = 0.70f;
 float spatial_pie_height_meters = 0.42f;
 bool defer_openxr_until_requested = false;
 bool openxr_graphics_attached = false;
+xr_start::Retry initial_xr_retry;
 bool openxr_activation_attempted = false;
 std::wstring openxr_activation_request;
 bool native_picture_visibility_diagnostic = false;
@@ -1116,7 +1118,7 @@ struct NotificationDrawTransform {uint64_t frame=~0ull,revision=0;uint32_t owner
     std::array<float,16> matrix{};std::array<float,4> anchor{};D3DVIEWPORT9 viewport{};};
 NotificationDrawTransform notification_transform;
 struct NotificationDrawBounds {uint32_t owner=0;uint64_t frame=0;bool valid=false,anchor_valid=false;
-    std::array<float,4> rect{},published_anchor{},drawn_anchor{};};
+    std::array<float,4> rect{},published_anchor{},drawn_anchor{};NotificationInk ink{};};
 NotificationDrawBounds notification_drawing,notification_complete;
 // Protected by independent_draw_mutex. Both consumers use the same copied,
 // retained rectangle; Render may observe its finished current Draw without
@@ -2786,13 +2788,18 @@ void invoke_unscoped_god_picker(void* picker){
         god_pending_pick_receipts.invalidate(reinterpret_cast<uintptr_t>(picker));
     }
 }
-UiVec god_world_to_local(UiVec world){
-    std::lock_guard<std::mutex> guard(god_navigation_mutex);
+// Caller holds god_navigation_mutex for the complete transform.
+UiVec god_world_to_local_locked(UiVec world,float* units){
     const auto& a=god_navigation_anchor;world=world-UiVec{a.value[3][0],a.value[3][1],a.value[3][2]};
     UiVec anchor{world.x*a.value[0][0]+world.y*a.value[0][1]+world.z*a.value[0][2],world.x*a.value[1][0]+world.y*a.value[1][1]+world.z*a.value[1][2],world.x*a.value[2][0]+world.y*a.value[2][1]+world.z*a.value[2][2]};
+    if(units)*units=stereo_world_units_per_meter*god_navigation.scale;
     const auto relative=god_rotate(-god_navigation.yaw,anchor-god_navigation.offset)*(1.f/(stereo_world_units_per_meter*god_navigation.scale));
     const auto& r=stereo_reference_center;
     return {r.value[0][0]*relative.x+r.value[0][1]*relative.y+r.value[0][2]*relative.z+r.value[0][3],r.value[1][0]*relative.x+r.value[1][1]*relative.y+r.value[1][2]*relative.z+r.value[1][3],r.value[2][0]*relative.x+r.value[2][1]*relative.y+r.value[2][2]*relative.z+r.value[2][3]};
+}
+UiVec god_world_to_local(UiVec world,float* units=nullptr){
+    std::lock_guard<std::mutex> guard(god_navigation_mutex);
+    return god_world_to_local_locked(world,units);
 }
 void __fastcall hook_god_picker_readback(void* picker,void*){
     const auto* state=static_cast<const unsigned char*>(picker);
@@ -2816,7 +2823,7 @@ void __fastcall hook_god_picker_readback(void* picker,void*){
         if(std::isfinite(ui_length(hit.world))){
             hit.hand=submitted.hand;hit.generation=submitted.generation;hit.aim=submitted.aim;hit.tick=now;
             hit.local=god_world_to_local(hit.world);
-            hit.valid=ui_length(hit.local-ui_pose(request.aim).p)<=god_current_ray_reach();
+            hit.valid=ui_length(hit.local-ui_pose(request.aim).p)<=god_world_reach();
         }
     }
     {std::lock_guard<std::mutex> lock(god_pick_mutex);
@@ -2941,7 +2948,7 @@ void __fastcall hook_god_picker_render(void* picker,void*){
            submitted.x==*reinterpret_cast<int*>(state+0x48)&&submitted.y==*reinterpret_cast<int*>(state+0x4c)&&
            memcmp(&submitted.transform,state+0xc0,sizeof(SimsCameraTransform))==0){
             const auto* w=reinterpret_cast<const float*>(state+0x70);hit.world={w[0],w[1],w[2]};
-            if(std::isfinite(ui_length(hit.world))){hit.valid=true;hit.hand=request.hand;hit.generation=request.generation;hit.tick=now;hit.aim=submitted.aim;hit.local=god_world_to_local(hit.world);hit.valid=ui_length(hit.local-ui_pose(request.aim).p)<=god_current_ray_reach();}break;
+            if(std::isfinite(ui_length(hit.world))){hit.valid=true;hit.hand=request.hand;hit.generation=request.generation;hit.tick=now;hit.aim=submitted.aim;hit.local=god_world_to_local(hit.world);hit.valid=ui_length(hit.local-ui_pose(request.aim).p)<=god_world_reach();}break;
         }
     }
     {std::lock_guard<std::mutex> lock(god_pick_mutex);god_pick_result=hit;
@@ -3051,7 +3058,7 @@ void __cdecl stock_tool_screen_ray(void* camera,int x,int y,float* origin,float*
             // the actual world camera and all Stock picking/actions stay intact.
             *reinterpret_cast<float*>(local.data()+0x0c)=0;*reinterpret_cast<float*>(local.data()+0x10)=0;
             original_stock_screen_ray(local.data(),x,y,origin,end);
-            float reach=0;{std::lock_guard<std::mutex> guard(god_navigation_mutex);reach=god_current_ray_reach()*stereo_world_units_per_meter*god_navigation.scale;}
+            float reach=0;{std::lock_guard<std::mutex> guard(god_navigation_mutex);reach=god_world_reach()*stereo_world_units_per_meter*god_navigation.scale;}
             const UiVec o{origin[0],origin[1],origin[2]},e{end[0],end[1],end[2]};const auto d=ui_unit(e-o);
             end[0]=o.x+d.x*reach;end[1]=o.y+d.y*reach;end[2]=o.z+d.z*reach;
             static const bool diagnostic=[](){wchar_t flag[4]{};return DWORD(0)>0&&flag[0]==L'1';}();
@@ -4372,7 +4379,8 @@ void __cdecl hook_stock_lot_partial_sort(
     if (ledger_pose_valid && stock_cap == cutoff && stereo_spatial_gameplay_latched &&
         stock_camera_controller_mode_guard()==0 && stock_camera_map_view_state()==0) {
         auto* const records = reinterpret_cast<StockExactLotRawRecord*>(begin_pointer);
-        if (!adaptive_lots::apply(records,record_count,stock_cap,radius_sq,ledger_center,ledger_interest,
+        if (!adaptive_lots::near_capacity(records,record_count,stock_cap,radius_sq,effectiveCutoff) &&
+            !adaptive_lots::apply(records,record_count,stock_cap,radius_sq,ledger_center,ledger_interest,
                                   current_visibility,effectiveCutoff))
             neighborhood::select(records,record_count,stock_cap,radius_sq,ledger_center);
     } else if (adaptive_lots::limit && adaptive_lots::requested()) {
@@ -9315,7 +9323,7 @@ StockPlacementButtons stock_placement_buttons{};
 enum class StockCasAuxButton { None, Store, CapReturn };
 struct StockCasWorkspaceChrome {
     SimsUiRect household_undo{},household_base{},household_cancel{},cap_catalog{},page_base{};
-    bool supernatural_popup=false;
+    bool supernatural_popup=false, family_photo=false;
     SimsUiRect household_choices{},species_choices{};
     uint32_t cap_household_backdrop=0;
     StockCasAuxButton auxiliary=StockCasAuxButton::None;
@@ -9771,10 +9779,10 @@ void refresh_stock_personal_sources(){PanelCost cost(PanelCostId::Sources);Frame
     StockCasWorkspaceChrome cas_chrome{};
     EntryPage entry_page{};
     if(editor_open)for(unsigned i=0;i<kEditorPaneCount;++i) {
-        uint32_t roots[64]{},library_root=0;
+        uint32_t roots[64]{},library_root=0,family_page=0;
         const auto count=stock_flow_input.load()&&!editor_cas?
             stock_flow_windows(static_cast<StockEditorPane>(i),roots,64,&library_root):
-            stock_editor_ui_windows(editor_cas,static_cast<StockEditorPane>(i),roots,64);
+            stock_editor_ui_windows(editor_cas,static_cast<StockEditorPane>(i),roots,64,family_page);
         auto& pane=next[kEditorPersonalFirst+i];
         auto& approved=editor_roots[i];
         uint32_t household_owner=0;
@@ -9812,6 +9820,7 @@ void refresh_stock_personal_sources(){PanelCost cost(PanelCostId::Sources);Frame
                 }else continue;
             }
             approved.push_back(root);
+            if(family_page && root==family_page)cas_chrome.family_photo=true;
             const bool cas_household=editor_cas&&i==static_cast<unsigned>(StockEditorPane::Tools);
             if(cas_household&&root_id==0x05DA4D01u){
                 cas_chrome.household_undo=rect;
@@ -10132,6 +10141,9 @@ void refresh_stock_personal_sources(){PanelCost cost(PanelCostId::Sources);Frame
     const bool stale_lesson=help.root && ((step==4 && help.target!=0x8feffb05u) ||
         (step==5 && help.target!=0x8feffb03u) || (step==3 && help.target!=0x8feffb06u));
     lesson.gesture=step;
+    static bool overview_reached=false;
+    if(!help.root || step!=3)overview_reached=false;
+    if(step==3 && !stale_lesson && god_overview.load())overview_reached=true;
     SimsUiRect root_area{};
     if(help.root&&stock_visible_absolute_rect(help.root,root_area,false)){
         using MainWindow=uint32_t(__cdecl*)();
@@ -10169,10 +10181,21 @@ void refresh_stock_personal_sources(){PanelCost cost(PanelCostId::Sources);Frame
         if(help.text)read_hand_ui_caption(help.text,words,2048);
         if(step)stock_ui_hint(6,instruction,2048);
         lesson.caption=contextual_lesson(step,words,instruction);
+        // The extra VR card is a prerequisite within the real Show Sim
+        // lesson, not a synthetic click or a new saved game state.
+        if(step==3 && !stale_lesson && stock_camera_map_view_state()==1){
+            if(!overview_reached && stock_ui_hint(9,instruction,2048) && *instruction){
+                lesson.caption=instruction;
+                lesson.gesture=22;
+            }else if(overview_reached && stock_ui_hint(10,instruction,2048) && *instruction){
+                lesson.caption=lesson_map_sections(lesson.caption,instruction);
+                lesson.gesture=23;
+            }
+        }
         if(step==15 && vr_pie_stick()){
             const auto part=lesson.caption.rfind(L'~');
             if(part!=std::wstring::npos && stock_ui_hint(8,instruction,2048))
-                lesson.caption.replace(part+1,std::wstring::npos,instruction);
+                lesson.caption.replace(part+1,std::wstring::npos,contextual_lesson(15,words,instruction,true));
         }
         // Keep real confirmation dialogs modal. The lesson bubble itself
         // is not an exclusive dialog over the highlighted HUD or catalog.
@@ -11046,6 +11069,7 @@ void refresh_stock_personal_sources(){PanelCost cost(PanelCostId::Sources);Frame
     }
     stock_lesson_panel=lesson;
     lesson_step.store(lesson.card.right>lesson.card.left&&step<=5?step:0);
+    god_seating_lesson.store(step==15 && lesson.card.right>lesson.card.left);
     lesson_present=lesson.card.right>lesson.card.left||lesson.quit.right>lesson.quit.left;
     lesson_map_input=help.root&&!editor_open&&stock_camera_map_view_state()==1;
     lesson_options=lesson.target==0x8feffa16u;
@@ -12460,9 +12484,9 @@ bool draw_depth_world_info_ray(IDirect3DDevice9* device,const OpenXREyeRenderVie
     const unsigned h=hand_panel_ray_hand();OpenXRControllerSnapshot s{};
     if(h>=2||sim_grip_holds(h)||hand_panel_physical_grip(h)||controller_input_adapter_physical_tool(h)||!openxr_session_get_latest_controller_snapshot(&s)||!s.session_focused||!s.hands[h].aim.position_tracked||
        (hand_panel_pointers()[h].panel_id>=0&&hand_panels()[hand_panel_pointers()[h].panel_id].detached))return false;
-    const auto aim=ui_pose(s.hands[h].aim);float reach=god_current_ray_reach();
+    const auto aim=ui_pose(s.hands[h].aim);float reach=god_world_reach();
     const float marker=god_world_info_hit_distance.load();
-    if(god_world_info_hover&&marker>0)reach=std::min(reach,marker);
+    if(god_world_info_hover&&marker>0)reach=god_marker_reach(reach,marker,stock_flow_input.load());
     else {GodPickResult hit;{std::lock_guard<std::mutex> lock(god_pick_mutex);hit=god_pick_result;}
         reach=god_pick_contact_reach(hit,aim,h,s.reference_space_generation,GetTickCount64(),reach);}
     D3DSURFACE_DESC desc{};if(FAILED(target->GetDesc(&desc)))return false;
@@ -12799,16 +12823,36 @@ void draw_hand_interaction_feedback(IDirect3DDevice9* device,const OpenXREyeRend
     GodPickResult world_hit;GodPickRequest world_request;{std::lock_guard<std::mutex> guard(god_pick_mutex);world_hit=god_pick_result;world_request=god_pick_request;}
     const auto hovered_card=controller_input_adapter_puck_hover();
     const bool card_hit=(sim_browser_layer==SimBrowserLayer::Categories && sim_category_id(hovered_card)) ||
-        (lesson_present.load() && (hovered_card==kLessonCard||hovered_card==kLessonBody)) ||
+        (lesson_present.load() && (hovered_card==kLessonCard||hovered_card==kLessonBody||hovered_card==kLessonPractice)) ||
         (stock_presentation_state==StockWorldPresentation::CreateASim && hovered_card==0x5453508du);
+    const auto draw_pointer_dot=[&](UiVec cursor){
+        constexpr float radius=.003f;
+        const UiQuat q{view.orientation_x,view.orientation_y,view.orientation_z,view.orientation_w};std::vector<SpatialPieVertex> dot;
+        dot.push_back(vertex(cursor,0xffffffffu));for(unsigned j=0;j<=20;++j){const float angle=j*6.2831853f/20;
+            dot.push_back(vertex(cursor+ui_rotate(q,{radius*std::cos(angle),radius*std::sin(angle),0}),0xffbbcbd5u));}
+        if(std::all_of(dot.begin(),dot.end(),[](const auto& v){return v.rhw>0;}))draw_translucent_ui(device,D3DPT_TRIANGLEFAN,20,dot.data(),sizeof(SpatialPieVertex));
+    };
     ControllerPiePresentationState ray_pie{};
-    const bool remote_pie=controller_input_adapter_get_pie_presentation_state(&ray_pie)&&ray_pie.active&&ray_pie.target_anchored;
+    const bool remote_pie=controller_input_adapter_get_pie_presentation_state(&ray_pie)&&ray_pie.active&&(ray_pie.target_anchored||vr_pie_stick());
     for(unsigned h=0;h<2;++h){
         if(remote_pie){
-            if(h==ray_pie.owner && ray_pie.ray_contact[h] && ray_pie.reference_space_generation==snapshot.reference_space_generation &&
+            if(h==ray_pie.owner && ray_pie.reference_space_generation==snapshot.reference_space_generation &&
                snapshot.hands[h].aim.position_tracked && snapshot.hands[h].aim.orientation_tracked){
                 beam_hand=h;
-                line(ui_pose(snapshot.hands[h].aim).p,ray_pie.selection_contact[h],false,.5f,true);
+                const auto aim=ui_pose(snapshot.hands[h].aim);
+                const UiVec center{ray_pie.anchor_position_x,ray_pie.anchor_position_y,ray_pie.anchor_position_z};
+                const float reach=std::clamp(ui_length(center-aim.p),.1f,1.5f);
+                const bool on_plane=ray_pie.ray_contact[h]&&ui_length(ray_pie.selection_contact[h]-aim.p)<reach+.45f;
+                const auto end=on_plane?ray_pie.selection_contact[h]:aim.p+ui_rotate(aim.q,{0,0,-reach});
+                line(aim.p,end,false,on_plane?.8f:.44f,on_plane);
+                if(on_plane && ray_pie.ray_on_option[h]){
+                    const float length=ui_length(end-aim.p);
+                    if(length>.005f){
+                        const auto cursor=end-(end-aim.p)*(.004f/length);
+                        ray_submissions[ui_blend_eye][h].cursor=cursor;
+                        draw_pointer_dot(cursor);
+                    }
+                }
             }
             continue;
         }
@@ -12828,12 +12872,16 @@ void draw_hand_interaction_feedback(IDirect3DDevice9* device,const OpenXREyeRend
             const float distance=hit?ui_length(world_hit.local-aim.p):god_current_ray_reach();
             if(distance>.8f){pointer.valid=true;pointer.origin=aim.p;pointer.tip=aim.p+ui_rotate(aim.q,{0,0,-std::min(distance,god_current_ray_reach())});pointer.panel_id=-1;show=world_target=true;}}
         if(god_navigation_enabled()&&h==hand_panel_ray_hand()&&!c.active&&!personal_target&&snapshot.hands[h].aim.position_tracked){
-            const auto aim=ui_pose(snapshot.hands[h].aim);float reach=god_current_ray_reach();
+            const auto aim=ui_pose(snapshot.hands[h].aim);float reach=god_world_reach();
             if(!god_world_info_hover)reach=god_pick_contact_reach(world_hit,aim,h,snapshot.reference_space_generation,GetTickCount64(),reach);
             for(const auto& target:hits)if(target.control_id==god_world_info_hover.load()){
                 const UiVec at{target.position_x,target.position_y,target.position_z};const auto normal=ui_rotate({target.orientation_x,target.orientation_y,target.orientation_z,target.orientation_w},{0,0,1});
                 const auto dir=ui_rotate(aim.q,{0,0,-1});const float den=dir.x*normal.x+dir.y*normal.y+dir.z*normal.z;
-                if(std::abs(den)>.01f){const auto d=at-aim.p;reach=std::min(reach,(d.x*normal.x+d.y*normal.y+d.z*normal.z)/den);}}
+                if(std::abs(den)>.01f){
+                    const auto d=at-aim.p;
+                    reach=god_marker_reach(reach,(d.x*normal.x+d.y*normal.y+d.z*normal.z)/den,stock_flow_input.load());
+                }
+            }
             const auto& frame=world_ray_frames[ui_blend_eye];
             const bool masked=stock_eye_render_candidate&&world_ray_visibility[ui_blend_eye]&&
                 world_ray_publication_matches(frame,world_color_generation[ui_blend_eye],snapshot.reference_space_generation,h,view,aim);
@@ -12844,7 +12892,7 @@ void draw_hand_interaction_feedback(IDirect3DDevice9* device,const OpenXREyeRend
             // No unverified full-length beam when an intervening pose/view
             // change invalidated both current contact and world-depth mask.
             // This only withholds the graphic; Stock input/picking is unchanged.
-            const bool current_contact=god_world_info_hover||reach<god_current_ray_reach();
+            const bool current_contact=god_world_info_hover||reach<god_world_reach();
             pointer.valid=reach>0&&(masked||current_contact||!stock_eye_render_candidate);
             pointer.origin=ray_aim.p;pointer.tip=ray_aim.p+ui_rotate(ray_aim.q,{0,0,-reach});show=world_target=true;
         }
@@ -12921,12 +12969,7 @@ void draw_hand_interaction_feedback(IDirect3DDevice9* device,const OpenXREyeRend
                 if(text&&!action)continue;
             }
         }
-        if(pointer.panel||category_target){
-            constexpr float radius=.003f;
-            const UiQuat q{view.orientation_x,view.orientation_y,view.orientation_z,view.orientation_w};std::vector<SpatialPieVertex> dot;
-            dot.push_back(vertex(cursor,0xffffffffu));for(unsigned j=0;j<=20;++j){const float angle=j*6.2831853f/20;
-                dot.push_back(vertex(cursor+ui_rotate(q,{radius*std::cos(angle),radius*std::sin(angle),0}),0xffbbcbd5u));}
-            if(std::all_of(dot.begin(),dot.end(),[](const auto& v){return v.rhw>0;}))draw_translucent_ui(device,D3DPT_TRIANGLEFAN,20,dot.data(),sizeof(SpatialPieVertex));}
+        if(pointer.panel||category_target)draw_pointer_dot(cursor);
     }}
     device->SetPixelShader(hand_ui_present_shader);
 }
@@ -13280,7 +13323,54 @@ bool render_hand_ui_overlay(
     // left profile, which can differ or be temporarily unavailable.
     if(lesson_uses_both_hands(copy.gesture))copy.left_profile=snapshot.tutorial_profile[0];
     copy.profile=snapshot.tutorial_profile[1];
-    if(copy.gesture)copy.body=lesson_device_text(std::move(copy.body),copy.profile);
+    if(copy.gesture==21)copy.body=lesson_variant_text(std::move(copy.body),hand_ui_mirrored_roles);
+    else if(copy.gesture)copy.body=lesson_device_text(std::move(copy.body),copy.profile);
+    static LessonPractice practice;
+    using Exercise=LessonExercise;
+    LessonPracticeSample lesson_input{};
+    lesson_input.world=stock_presentation_generation;
+    lesson_input.now=GetTickCount64();
+    lesson_input.skip=lesson_practice_next.load();
+    lesson_input.tags=lesson_practice_tags.load();
+    lesson_input.rendered=lesson.card.right>lesson.card.left && lesson_present.load() && !cas_stage;
+    lesson_input.art=lesson_input.rendered && hand_ui_entry_art_ready();
+    lesson_input.controller=snapshot.hands[1].active;
+    lesson_input.stick=snapshot.hands[1].stick_active;
+    lesson_input.canBrowse=live_browser_source && sim_browser_available.load();
+    lesson_input.categories=browser_layer==SimBrowserLayer::Categories;
+    lesson_input.detail=browser_layer==SimBrowserLayer::Detail;
+    lesson_input.needsSelected=sim_browser_focus==0x1BA48C08u;
+    lesson_input.atLimit=overview_at_scale(false,god_navigation.scale);
+    lesson_input.wish=controller_input_adapter_puck_hover()==kHandSimHudFirst;
+    lesson_input.drawer=sim_hand_hud_open.load();
+    if(copy.gesture==8||copy.gesture==9){
+        const auto obj=lesson_held_object.load();
+        lesson_input.holding=obj!=0;
+        lesson_input.turned=obj && lesson_rotated_object.load()==obj;
+    }
+    if(copy.gesture==15){
+        ControllerPiePresentationState choice{};
+        lesson_input.pie=controller_input_adapter_get_pie_presentation_state(&choice)&&choice.active;
+    }
+    const auto& lesson_message=hand_panels()[6];
+    const auto& lesson_clock=hand_panels()[0];
+    const auto& lesson_catalog=hand_panels()[4];
+    lesson_input.message=lesson_message.valid;
+    lesson_input.pinned=lesson_message.valid&&lesson_message.pinned;
+    lesson_input.wrist=lesson_clock.valid;
+    lesson_input.detached=lesson_clock.detached;
+    lesson_input.catalog=lesson_catalog.valid;
+    lesson_input.moving=lesson_catalog.owner>=0;
+    lesson_input.paired=lesson_catalog.second>=0;
+    lesson_input.scale=lesson_catalog.scale;lesson_input.curve=lesson_catalog.curvature;
+    lesson_input.x=lesson_catalog.pose.p.x;lesson_input.y=lesson_catalog.pose.p.y;lesson_input.z=lesson_catalog.pose.p.z;
+    practice.update(copy,lesson_input);
+    const bool local_lesson=LessonPractice::optional(copy.exercise) ||
+        copy.exercise==Exercise::zoomOut || copy.exercise==Exercise::hideTags ||
+        copy.exercise==Exercise::showTags || copy.exercise==Exercise::findNeeds ||
+        copy.exercise==Exercise::chooseNeeds || copy.exercise==Exercise::openNeeds || copy.exercise==Exercise::closeNeeds;
+    if(local_lesson && copy.next && controller_input_adapter_puck_hover()==kLessonPractice)
+        copy.next_state=pointer_down?3u:2u;
     if(capture_desktop_backbuffer && copy.gesture){
         static unsigned last_report=0, reports=0;
         if(copy.gesture!=last_report && reports<64){
@@ -13298,6 +13388,22 @@ bool render_hand_ui_overlay(
     if(entry_help){
         copy={intro.greeting_title,intro.greeting_body+L"\n\n"+intro.move_hint,false,0};
         copy.gesture=20;copy.profile=snapshot.tutorial_profile[1];
+    }
+    // A VR-only companion to the current page. Leave the stock caption,
+    // scrollbar, page selection, input and notification timer untouched.
+    bool map_companion=false;
+    if(!editor && !entry_help && !lesson_present.load() &&
+       personal_sources[2].owner && copy.body.empty() && stock_notification_map_hint()){
+        wchar_t zoom[512]{},toggle[512]{};
+        if(stock_ui_hint(9,zoom,512)&&stock_ui_hint(10,toggle,512)){
+            std::wstring action(zoom);
+            const auto question=action.find_first_of(L"?\uff1f;\u037e");
+            if(question!=std::wstring::npos && question+1<action.size())action.erase(0,question+1);
+            const auto directions=lesson_device_text(toggle,copy.profile);
+            copy.body=action+L"\n\n"+directions.substr(0,directions.find(L'~'));
+            copy.gesture=24;
+            map_companion=true;
+        }
     }
     auto* ink=copy.body.empty()?nullptr:intro_card_texture(device,copy,ink_height);
     const bool greeting_ink=entry_help && ink && ink_height>0;
@@ -13516,6 +13622,8 @@ bool render_hand_ui_overlay(
                               (lesson.gesture==0&&lesson.next.right>lesson.next.left)))))
             lesson_tools=catalog.tool_backdrop_clip;
     }
+    bool note_folded=false;
+    NotificationInk note_ink{};
     // All Stock UI draws are finished at this Present's composition boundary.
     // Consume only their copied ownership/geometry so the first visible page
     // and its spatial UV/frame describe the same Draw, including lazy footer.
@@ -13525,7 +13633,13 @@ bool render_hand_ui_overlay(
            observe_notification_presentation_frame(personal_sources[2].owner,stock_ui_surface_width,stock_ui_surface_height,
                source.notification_open,notification_drawing)){
             const auto& r=notification_presentation_frame.rect;
-            personal_sources[2].rect={r[0],r[1],r[2],r[3]};}}
+            personal_sources[2].rect={r[0],r[1],r[2],r[3]};
+            if(!source.notification_open && notification_drawing.owner==personal_sources[2].owner){
+                note_folded=true;
+                note_ink=notification_drawing.ink;
+            }
+        }
+    }
 
     std::vector<StockUiPiece> catalog_sources;
     for(unsigned i=0;i<personal_sources[0].piece_count;++i){auto r=personal_sources[0].pieces[i];
@@ -13643,6 +13757,9 @@ bool render_hand_ui_overlay(
         p.valid=source.owner&&r.right-r.left>4&&r.bottom-r.top>4&&!(i==3&&inventory_child);
         p.hand=2;p.detached=true;p.scale=p.dock_scale=1;
         float width=pane?(cas_stage?cas_width:town_width)[role]:i==0?1.20f:i==2?.46f:lifetime_rewards?.78f:.70f;
+        const bool photo=cas_stage && i==cap_catalog_pane && !cap_coat_workspace &&
+            cas_photo_layout(cas_chrome.family_photo,layout.right-layout.left,layout.bottom-layout.top);
+        if(photo)width=cas_photo_width;
         if(cap_coat_workspace&&i==cap_catalog_pane)width=.31f;
         if(cap_coat_workspace&&i==cap_layers_pane)width=.26f;
         const float height_limit=pane?.77f:.72f;
@@ -13734,7 +13851,8 @@ bool render_hand_ui_overlay(
         }
         if(pane && cas_stage && !cap_coat_workspace){
             if(role==0){const auto footer=hand_panel_studio_footer();start(footer.p,.58571f,footer.q);}
-            if(role==1)start({-.229402f,-.06667f,-.55222f},.477674f,ui_euler(0,22.55f,0));
+            if(photo)start({0,-.045f,-cas_photo_depth},1.f);
+            else if(role==1)start({-.229402f,-.06667f,-.55222f},.477674f,ui_euler(0,22.55f,0));
             if(role==2)start({ .229402f,-.06535f,-.55242f},.517886f,ui_euler(0,-22.55f,0));
         }
         if(i==2)start({.352691531f,.099479124f,-.496836901f},.481204778f,
@@ -13754,6 +13872,9 @@ bool render_hand_ui_overlay(
         // A missing replay receipt may mean a Stock transition. Keep the
         // assigned pose, but never let an invisible pane reserve the ray.
         if(editor&&!show)p.valid=false;
+        // Keep the user's pose, pin and full-size mapping for the next page.
+        // The tab itself is a button. It has no frame to grab or pin.
+        if(i==2 && note_folded)p.input_enabled=false;
         const bool reward_placement_changed=!editor && i==1 && p.valid &&
             previous_gameplay_modal_rewards!=lifetime_rewards;
         if(!editor && i==1 && p.valid)previous_gameplay_modal_rewards=lifetime_rewards;
@@ -13903,7 +14024,7 @@ bool render_hand_ui_overlay(
         lesson_layout.valid=true;lesson_layout.detached=true;lesson_layout.hand=2;
         lesson_layout.scale=lesson_layout.dock_scale=1.f;
         lesson_layout.pose=lesson_layout.dock=reading_pose;
-        if(lesson.next.right>lesson.next.left && lesson.next.bottom>lesson.next.top){
+        if(copy.next && (local_lesson || (lesson.next.right>lesson.next.left && lesson.next.bottom>lesson.next.top))){
             constexpr float unit=lesson_card_width/512.f;
             lesson_layout.action={(512.f-lesson_next_x)*unit,lesson_next_bottom*unit,lesson_next_hit*.5f*unit};
         }
@@ -13911,6 +14032,10 @@ bool render_hand_ui_overlay(
         lesson_layout.bottom=-height*.5f;lesson_layout.top=height*.5f;
         lesson_layout.stock_owner=lesson.card.right>lesson.card.left?1u:0u;
     }
+    static EntryZoomTarget previous_entry_pin{};
+    practice.drawn=lesson_layout.valid;
+    lesson_teaching_tags=lesson_layout.valid &&
+        (copy.exercise==Exercise::hideTags||copy.exercise==Exercise::showTags);
     hand_panel_publish_personal(hand_panel_lesson,lesson_layout,false);
     hand_panel_update(snapshot,(controller_input_adapter_get_pie_presentation_state(&active_pie)&&active_pie.active)||
         god_navigation_input_owned||sim_grip_reserves_input()||cas_grab_owned,cas_stage?HandPanelScope::Cas:stock_flow_input.load()?HandPanelScope::Entry:editor?HandPanelScope::Town:HandPanelScope::Gameplay,pinch_target_in_hand);
@@ -13954,14 +14079,24 @@ bool render_hand_ui_overlay(
         if(god_navigation_reset_requested){god_navigation_reset_requested=false;god_navigation={};god_stock_context_pending=!editor;god_stock_context_motion_tick=now;Log::instance().write("god-navigation","manual F4 reset to detached VR origin; held controls require release");}
         const auto old_owner=god_navigation.owner,old_second=god_navigation.second,old_pending=god_navigation.pending;
         const auto before_input=god_navigation;
-        const bool moved=god_navigation_update(god_navigation,navigation_snapshot,blocked,relative_point({head.x,head.y,head.z}),yaw,stereo_world_units_per_meter,float(now-tick)*.001f);tick=now;
+        const bool focus_pin=stock_flow_input.load() && previous_entry_pin.ready(snapshot.reference_space_generation,stock_presentation_generation,now);
+        const auto pin=focus_pin ? relative_point(previous_entry_pin.at) : UiVec{};
+        const bool moved=god_navigation_update(god_navigation,navigation_snapshot,blocked,relative_point({head.x,head.y,head.z}),yaw,stereo_world_units_per_meter,float(now-tick)*.001f,focus_pin ? &pin : nullptr);tick=now;
+        if(application_local_vulkan){
+            const bool left=snapshot.hands[0].grip_pressed,right=snapshot.hands[1].grip_pressed;
+            player_stats::grip.observe(left,right,(left&&blocked[0])||(right&&blocked[1]),moved,
+                                       before_input.scale!=god_navigation.scale,focus_pin);
+        }
         static LessonGesture gesture{};
         const int current_lesson=lesson_step.load();
         if(current_lesson || gesture.step){
             const bool live=!editor&&stock_presentation_state==StockWorldPresentation::InWorld&&
                 navigation_snapshot.session_focused&&!god_menu_stock_visible&&!hand_ui_calibration_edit().active;
             const int request=gesture.sample(live?current_lesson:0,before_input,god_navigation);
-            if(request){
+            if(request && current_lesson==5 && copy.exercise==Exercise::zoomOut && practice.drawn){
+                if(request==5 || overview_at_scale(false,god_navigation.scale))
+                    practice.enter(Exercise::zoomIn,lesson_input);
+            }else if(request && LessonPractice::cameraMotion(copy.exercise,request)){
                 lesson_motion.store(request);
                 if(application_local_vulkan){static const bool once=[](){start_event("ui=lesson-motion");return true;}();}
             }
@@ -14003,7 +14138,8 @@ bool render_hand_ui_overlay(
         if (moved) { god_stock_context_pending = !editor; god_stock_context_motion_tick = now; }
         god_single_grip=god_navigation.second<0?god_navigation.owner:-1;
         god_navigation_input_owned=god_navigation.owner>=0;
-        god_world_ray_meters=god_ray_reach(stereo_world_units_per_meter,god_navigation.scale);
+        god_overview=overview_at_scale(god_overview.load(),god_navigation.scale);
+        god_world_ray_meters=god_tool_reach(furniture_ray_active(),stereo_world_units_per_meter,god_navigation.scale);
         // Existing B3 world picking uses the Desktop camera oracle. A moved
         // VR-only camera cannot safely inject a click into that old view.
         god_navigation_world_pick_unmapped=ui_length(god_navigation.offset)>.001f||std::abs(god_navigation.yaw)>.01f||std::abs(god_navigation.scale-1)>.001f;
@@ -14564,6 +14700,19 @@ bool render_hand_ui_overlay(
         surface.position_x=p.pose.p.x;surface.position_y=p.pose.p.y;surface.position_z=p.pose.p.z;
         surface.orientation_x=p.pose.q.x;surface.orientation_y=p.pose.q.y;surface.orientation_z=p.pose.q.z;surface.orientation_w=p.pose.q.w;
         surface.width=(p.right-p.left)*p.scale;surface.height=(p.top-p.bottom)*p.scale;surface.opacity=1;
+        if(i==2 && map_companion && !modal_active && ink && ink_height>0){
+            auto note=surface;
+            note.width=surface.width;
+            note.height=surface.width*ink_height/512.f;
+            const auto at=p.pose.p+ui_rotate(p.pose.q,{0,-.5f*(surface.height+note.height)-.012f*p.scale,0});
+            note.position_x=at.x;note.position_y=at.y;note.position_z=at.z;
+            note.stock_left=note.stock_top=0;
+            note.stock_right=note.stock_pixel_width=note.stock_pixel_height=1;
+            note.stock_bottom=ink_height/768.f;
+            note.reference_space_generation=snapshot.reference_space_generation;
+            note.control_id=entry_copy;note.ray_enabled=false;
+            personal_surfaces.push_back(note);
+        }
         // Contain all native pixels inside a padded stable workspace; never
         // stretch a tiny tool palette to catalog width or crop its gutter.
         if(i==0&&!catalog_layout.pieces.empty()){
@@ -14680,6 +14829,19 @@ bool render_hand_ui_overlay(
                  UiVec{surface.position_x,surface.position_y,surface.position_z}-p.pose.p);
             surface.material_x=center.x/p.scale-(r.right+r.left)*.5f*surface.stock_pitch;
             surface.material_y=center.y/p.scale+(r.top+r.bottom)*.5f*surface.stock_pitch;
+        }
+        if(i==2 && note_folded){
+            if(!note_ink.visible)continue;
+            const auto& a=note_ink.area;
+            const float l=std::max(a.left,r.left),t=std::max(a.top,r.top);
+            const float right=std::min(a.right,r.right),bottom=std::min(a.bottom,r.bottom);
+            if(!(l<right && t<bottom))continue;
+            const float dx=surface.width/source_width,dy=surface.height/source_height;
+            const auto at=p.pose.p+ui_rotate(p.pose.q,{
+                (l+right-r.left-r.right)*.5f*dx,(r.top+r.bottom-t-bottom)*.5f*dy,0});
+            surface.position_x=at.x;surface.position_y=at.y;surface.position_z=at.z;
+            surface.width=(right-l)*dx;surface.height=(bottom-t)*dy;
+            surface.stock_left=l;surface.stock_right=right;surface.stock_top=t;surface.stock_bottom=bottom;
         }
         if(!modal_active||i==1)interactive_surfaces.push_back(surface);
         personal_surfaces.push_back(surface);
@@ -15013,8 +15175,15 @@ bool render_hand_ui_overlay(
         marker_hover.fill(0);
         previous_marker_generation=marker_generation;
     }
+    const auto automatic_opacity=[&](const StockWorldInfoMarker& marker){
+        if(!marker.live_visibility||!marker.image)return 0.f;
+        if(marker.live_visibility!=3)return 1.f;
+        float units=1.f;
+        auto at=god_world_to_local({marker.x,marker.y,marker.z},&units);
+        return selected_tag_opacity(ui_length(at-UiVec{head.x,head.y,head.z})*units);
+    };
     const bool has_automatic=allow_automatic&&std::any_of(map_markers.begin(),map_markers.begin()+map_count,
-         [](const auto& marker){return marker.live_visibility&&marker.image;});
+         [&](const auto& marker){return automatic_opacity(marker)>.005f;});
     if(has_automatic && !automatic_began)automatic_began=map_now;
     if(!has_automatic)automatic_began=0;
     god_automatic_markers_visible=has_automatic;
@@ -15088,12 +15257,23 @@ bool render_hand_ui_overlay(
         home_only=first_home;
         const float show_t=first_home?0.f:reveal_at?std::min(1.f,float(map_now-reveal_at)/180.f):1.f;
         const float others=show_t*show_t*(3.f-2.f*show_t);
+        // Keep the Show Sim adapter live while hiding its icons. Cancel
+        // the fade immediately if a different lesson or world takes over.
+        static uint64_t lesson_fade_start=0;
+        static bool hidden=false;
+        const bool conceal=teaching_map && copy.exercise==Exercise::showTags;
+        if(!teaching_map || copy.gesture!=23){hidden=false;lesson_fade_start=0;}
+        else if(hidden!=conceal){hidden=conceal;lesson_fade_start=map_now;}
+        const float u=lesson_fade_start?std::min(1.f,float(map_now-lesson_fade_start)/180.f):1.f;
+        const float fade=u*u*(3.f-2.f*u);
+        const float lesson_alpha=hidden?1.f-fade:fade;
         const size_t visual_count=entry_fading?entry_marker_visual.size():map_count;
         for(size_t i=0;i<visual_count;++i){const auto& m=entry_fading?entry_marker_visual[i]:map_markers[i];if(!m.image)continue;
             const bool automatic=has_automatic&&m.live_visibility;
-            const float alpha=(automatic?1.f:map_alpha)*(home(m)?1.f:others);
-            if(alpha<=.005f)continue;
             UiVec at=god_world_to_local({m.x,m.y,m.z});
+            const float automatic_alpha=automatic?automatic_opacity(m):0.f;
+            const float alpha=std::max(automatic_alpha,map_alpha)*(home(m)?1.f:others)*lesson_alpha;
+            if(alpha<=.005f)continue;
             const float distance=ui_length(at-UiVec{views[0].position_x,views[0].position_y,views[0].position_z});
             if(!std::isfinite(distance)||distance<.12f)continue;
             WorldInfoDraw draw{};int stage=0;
@@ -15120,7 +15300,7 @@ bool render_hand_ui_overlay(
             draw.pin_width=world_info_marker_width(distance)*(.86f+.14f*alpha);
             surface.width=draw.pin_width*(draw.third_icon?60.f/42.f:1.f);
             surface.height=draw.pin_width*(draw.second_icon?(draw.third_icon?47.f:52.f)/42.f:1.f);
-            draw.pop=automatic?automatic_pop:1.f;
+            draw.pop=automatic&&m.live_visibility!=3?automatic_pop:1.f;
             at.y+=surface.height*.5f;
             const auto facing=world_marker_facing(at,player);
             surface.position_x=at.x;surface.position_y=at.y;surface.position_z=at.z;
@@ -15167,10 +15347,20 @@ bool render_hand_ui_overlay(
     std::ostringstream markers_tsv;
     markers_tsv<<"active\tindex\ttype\timage\tx\ty\tz\twidth\tgeneration\tqx\tqy\tqz\tqw\topacity\thover"
                <<"\tlive_reason\tstar\tbadge\tworld_x\tworld_y\tworld_z\tlayout_slot\tfestival\testate\tother_sims\tactive_plumbob\tvisual_scale\ttooltip_depth\ttooltip_gap\ticons\n";
+    previous_entry_pin={};
+    const bool entry_pins=stock_flow_input.load() && !modal_active;
+    const auto entry_gaze=ui_rotate({views[0].orientation_x,views[0].orientation_y,views[0].orientation_z,views[0].orientation_w},{0,0,-1});
+    if(entry_pins){
+        previous_entry_pin.generation=snapshot.reference_space_generation;
+        previous_entry_pin.scene=stock_presentation_generation;
+        previous_entry_pin.sample_ms=GetTickCount64();
+    }
     for(const auto& d:world_info_draws) {
         const auto& p=d.surface;
         const auto& m=d.source;
         if(p.active)interactive_surfaces.push_back(p);
+        if(entry_pins && p.active)
+            previous_entry_pin.consider({p.position_x,p.position_y,p.position_z},{head.x,head.y,head.z},entry_gaze,p.control_id==god_world_info_hover.load());
         float tooltip_depth=0,tooltip_gap=0;
         if(world_marker_tooltip&&tooltip.owner&&p.active&&p.control_id==tooltip_parent&&
            p.stock_map_generation==controller_input_adapter_world_marker_epoch(tooltip_parent)) {
@@ -15256,14 +15446,19 @@ bool render_hand_ui_overlay(
             // The painted arrow has a circular native button. Map its whole
             // VR hit box inside that circle, including the corners. Only
             // shrink the input mapping, never the displayed source image.
-            const bool painted=hand_ui_entry_art_ready();
-            if(!painted)tile(lesson.next,kLessonCard,next,lesson_next_size*size,lesson_next_size*size,2,1.f,true);
-            auto hit=lesson.next;
-            const float cx=(hit.left+hit.right)*.5f,cy=(hit.top+hit.bottom)*.5f;
-            const float half=std::min(hit.right-hit.left,hit.bottom-hit.top)*.18f;
-            if(half>0){
-                hit.left=cx-half;hit.right=cx+half;hit.top=cy-half;hit.bottom=cy+half;
-                tile(hit,kLessonCard,next,lesson_next_hit*size,lesson_next_hit*size,2,1.f,false,true);
+            if(local_lesson){
+                if(copy.next)tile({0,0,64,64},kLessonPractice,next,lesson_next_hit*size,
+                                  lesson_next_hit*size,2,1.f,false,true);
+            }else{
+                const bool painted=hand_ui_entry_art_ready();
+                if(!painted)tile(lesson.next,kLessonCard,next,lesson_next_size*size,lesson_next_size*size,2,1.f,true);
+                auto hit=lesson.next;
+                const float cx=(hit.left+hit.right)*.5f,cy=(hit.top+hit.bottom)*.5f;
+                const float half=std::min(hit.right-hit.left,hit.bottom-hit.top)*.18f;
+                if(half>0){
+                    hit.left=cx-half;hit.right=cx+half;hit.top=cy-half;hit.bottom=cy+half;
+                    tile(hit,kLessonCard,next,lesson_next_hit*size,lesson_next_hit*size,2,1.f,false,true);
+                }
             }
         }else if(lesson.card.right>lesson.card.left){
             const auto front=reading_pose;
@@ -15279,7 +15474,8 @@ bool render_hand_ui_overlay(
             tile(lesson.quit,kLessonExit,at,width,width*(.030f/.111f),wrist_panel.detached?2u:wrist_panel.hand,
                  wrist_panel.detached?1.f:opacity[0]);
         }
-        if(lesson.target&&lesson.target!=0x8feffa16u&&!(typeset&&(lesson.target==0x8feffb03u||lesson.target==0x8feffb05u))){
+        if(lesson.target && (!typeset || !local_lesson || lesson.gesture==23) &&
+           lesson.target!=0x8feffa16u&&!(typeset&&(lesson.target==0x8feffb03u||lesson.target==0x8feffb05u))){
             uint32_t target=lesson.target;
             if(target==0x8feffa07u&&std::any_of(interactive_surfaces.begin(),interactive_surfaces.end(),
                 [](const auto& item){return item.active&&item.control_id==0x8feffa0eu;}))target=0x8feffa0eu;
@@ -15305,7 +15501,7 @@ bool render_hand_ui_overlay(
                 match->stock_pixel_width=float(stock_ui_surface_width);
                 match->stock_pixel_height=float(stock_ui_surface_height);
                 match->content_mask.reset();
-                match->control_id=kLessonTarget;
+                match->control_id=typeset&&(lesson.gesture==22||local_lesson)?kLessonBody:kLessonTarget;
             }
             const auto point_at=[&](const ControllerSpatialUiSurface& item){
                 auto a=lesson.action;
@@ -15346,8 +15542,10 @@ bool render_hand_ui_overlay(
             if(match!=interactive_surfaces.end()){
                 // Only shade siblings of an identified, visible HUD target.
                 // This does not disable controls or suppress exit or dialog input.
-                emphasized_widget=target;
-                point_at(*match);
+                if(!typeset||(!local_lesson && lesson.gesture!=22)){
+                    emphasized_widget=target;
+                    point_at(*match);
+                }
             }else if(target==0x07c1200du||target==0x0708274cu||target==0x070740d0u){
                 const auto& a=lesson.action;
                 const float cx=.5f*(a.left+a.right),cy=.5f*(a.top+a.bottom);
@@ -17357,7 +17555,41 @@ void __fastcall hook_stock_multi_phase_render(
             cas_stage &&
             caller == 0x002F38C1 && !render_enabled && stock_eye_actual_render_camera &&
             render_camera && render_camera != stock_eye_projection_camera;
-        if (cas_auxiliary) {
+        // The same renderer can also issue a secondary draw in live mode.
+        // Match the exact game's local parameter block and the private
+        // camera shared by both slots. This pass cannot supply the main
+        // Eye, whose camera is cleared before each draw and required below.
+        const bool extra_pass = !cas_stage && caller == 0x002F38C1 && !render_enabled &&
+            stock_eye_actual_god_projection_valid && stock_eye_actual_render_camera &&
+            stock_eye_actual_render_camera == stock_eye_projection_camera &&
+            render_camera && render_camera != stock_eye_projection_camera;
+        bool local_camera = false;
+        if (extra_pass) {
+            static const bool known_layout = [] {
+                constexpr unsigned char camera[] {
+                    0x8d,0x84,0x24,0x60,0x0d,0,0,0x8b,0xc8,0x89,0x8c,0x24,0xe8,4,0,0,
+                    0x6a,1,0x8b,0xcb,0x89,0x84,0x24,0xe8,4,0,0};
+                constexpr unsigned char draw[] {
+                    0x8b,0x46,0x18,0x6a,0,0x50,0x8d,0x8c,0x24,0xe4,4,0,0,0x51,0x8b,0xce,
+                    0xe8,0xef,0xd4,0xff,0xff};
+                return !std::memcmp(reinterpret_cast<void*>(image_base+0x2f3282),camera,sizeof camera) &&
+                    !std::memcmp(reinterpret_cast<void*>(image_base+0x2f38ac),draw,sizeof draw);
+            }();
+            const auto local=reinterpret_cast<uintptr_t>(render_parameters);
+            local_camera=known_layout && local==reinterpret_cast<uintptr_t>(_AddressOfReturnAddress())+0x4ec &&
+                reinterpret_cast<uintptr_t>(render_camera)==local+0x884 &&
+                *reinterpret_cast<void**>(local+12)==render_camera &&
+                render_context && *reinterpret_cast<void**>(static_cast<unsigned char*>(render_owner)+0x18)==render_context;
+        }
+        if (local_camera) {
+            static unsigned recorded = 0;
+            const unsigned bit=1u<<(stock_eye_render_index&1);
+            if (!(recorded & bit)) {
+                recorded|=bit;
+                Log::instance().write("stock-secondary-view",
+                    "verified local camera after primary eye=" + std::to_string(stock_eye_render_index));
+            }
+        } else if (cas_auxiliary) {
             if (++stock_cas_auxiliary_passes == 1)
                 Log::instance().write("stock-editor-stereo",
                     "CAS auxiliary camera preserved caller=0x2f38c1 primary_eye_camera_already_applied=true");
@@ -20458,7 +20690,10 @@ HRESULT STDMETHODCALLTYPE hook_create_device(
         patch_device(*device);
         if (force_d3d9on12) {
             if(openxr_diagnostic && !defer_openxr_until_requested){
+                initial_xr_retry={};
                 openxr_graphics_attached=openxr_study_attach(*device);
+                if(!openxr_graphics_attached && openxr_study_owns_device(*device))
+                    initial_xr_retry.arm(GetTickCount64());
                 start_event(openxr_graphics_attached ? "xr-graphics-attached" : "xr-graphics-attach-failed");
             }
 
@@ -20965,6 +21200,16 @@ HRESULT STDMETHODCALLTYPE hook_present(
             d3d9on12_inspect_backbuffer_once(self);
         }
         if (openxr_diagnostic) {
+            // The session retry in openxr_present only runs *after* initial
+            // attachment. Recover a delayed HMD on the same validated device.
+            if (!openxr_graphics_attached && initial_xr_retry.remaining &&
+                openxr_study_owns_device(self) && initial_xr_retry.take(GetTickCount64())) {
+                if(openxr_study_attach(self)) {
+                    openxr_graphics_attached=true;
+                    initial_xr_retry={};
+                    start_event("xr-graphics-attached");
+                }
+            }
             if (defer_openxr_until_requested && !openxr_graphics_attached && !openxr_activation_attempted &&
                 (frame == 1 || frame % 120 == 0) && !openxr_activation_request.empty() &&
                 GetFileAttributesW(openxr_activation_request.c_str()) != INVALID_FILE_ATTRIBUTES) {
@@ -20998,6 +21243,7 @@ HRESULT STDMETHODCALLTYPE hook_present(
                         "Stock LoadingScreenController owns full frame and input":"Stock loading control dismissed");
                 }
                 if(stereo_world_replay && !stereo_spatial_gameplay_latched){
+                    god_build_buy.store(false,std::memory_order_relaxed);
                     static ULONGLONG next_menu_read=0;
                     const auto now=GetTickCount64();
                     if(now>=next_menu_read){
@@ -21012,8 +21258,10 @@ HRESULT STDMETHODCALLTYPE hook_present(
                     if(now>=next_state_read) {
                         next_state_read=now+250;
                         bool town_lot=false;
-                        const auto observed=stock_world_presentation(&town_lot);
+                        bool tools=false;
+                        const auto observed=stock_world_presentation(&town_lot,&tools);
                         if(observed!=StockWorldPresentation::Unknown){
+                            god_build_buy.store(tools,std::memory_order_relaxed);
                             stock_presentation_state=observed;
                             stock_town_lot=town_lot;
                         }
@@ -21877,9 +22125,14 @@ void classify_stock_independent_draw(IDirect3DDevice9* device,D3DPRIMITIVETYPE t
                 else{b.rect[0]=std::min(b.rect[0],p[0]);b.rect[1]=std::min(b.rect[1],p[1]);b.rect[2]=std::max(b.rect[2],p[0]);b.rect[3]=std::max(b.rect[3],p[1]);}}
         if(owner==2&&!stock_tooltip_draw&&!trace_triangles.empty())notification_draw_trace.push_back(trace_triangles[t]);
         if(owner==2&&notification_chrome[t]&&!stock_tooltip_draw&&notification_drawing.owner==independent_draws[2].owner){
+            StockUiPiece part{};
             for(unsigned corner=0;corner<3;++corner){const auto& p=positions[triangle_indices[t*3+corner]-first];auto& b=notification_drawing;
+                if(!corner)part={p[0],p[1],p[0],p[1]};
+                else{part.left=std::min(part.left,p[0]);part.right=std::max(part.right,p[0]);
+                     part.top=std::min(part.top,p[1]);part.bottom=std::max(part.bottom,p[1]);}
                 if(!b.valid){b.rect={p[0],p[1],p[0],p[1]};b.valid=true;}
                 else{b.rect[0]=std::min(b.rect[0],p[0]);b.rect[1]=std::min(b.rect[1],p[1]);b.rect[2]=std::max(b.rect[2],p[0]);b.rect[3]=std::max(b.rect[3],p[1]);}}
+            notification_drawing.ink.include(part,float(viewport.X+viewport.Width),float(viewport.Y+viewport.Height));
         }
         independent_batch_owner[owner]=independent_draws[owner].owner;
         auto& ranges=independent_ranges[owner];const auto at=start_index+t*3;
@@ -23002,6 +23255,16 @@ void frontend_world_frame_submitted() {
 }
 
 #include "frontend_room.inl"
+
+bool god_project_pick(UiVec world,uint64_t generation,UiVec& point){
+    std::lock_guard<std::mutex> guard(god_navigation_mutex);
+    if(!god_navigation_anchor_valid || god_navigation.generation!=generation ||
+       !(stereo_world_units_per_meter*god_navigation.scale>0.f))return false;
+    const auto local=god_world_to_local_locked(world,nullptr);
+    if(!std::isfinite(ui_length(local)))return false;
+    point=local;
+    return true;
+}
 
 bool controller_god_reservation_for_sample(const OpenXRControllerSnapshot& sample){
     if(!god_navigation_input_owned.load())return false;

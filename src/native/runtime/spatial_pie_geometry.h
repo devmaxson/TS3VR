@@ -2,24 +2,67 @@
 #include "hand_panel_interaction.h"
 
 namespace ts3vr {
+// An empty native tree is ambiguous between the asynchronous click
+// and the first Begin. The first live observation consumes this grace.
+// Subsequent End events must still retire the menu immediately.
+struct PieFirstReply {
+    uint64_t until=0;
+    void start(uint64_t now,bool tap) { until=tap?now+1500:0; }
+    bool waiting(uint64_t now,bool active,bool live) {
+        if(!active||live||now>=until)until=0;
+        return until!=0;
+    }
+};
+
 // Rotation only, around the unchanged Stock-chain anchor. The opening HMD
 // yaw and gravity form the dominant, upright base. Limit the additional tilt
 // by 25 mm of edge travel at the existing 32-cm selection radius; the active
 // hand contributes at most 5 mm of that travel. These are presentation bounds,
 // not a new interaction volume or menu rule.
+// Only an already validated world pick may anchor the menu. Use the
+// same reach as the original press, even when the seating lesson lets
+// the user choose a couch beyond the usual two-metre UI limit.
+inline bool pie_world_anchor_in_reach(float distance,float world_reach) {
+    return std::isfinite(distance) && std::isfinite(world_reach) &&
+           distance>.08f && distance<=world_reach+.025f;
+}
+inline UiVec pie_reading_anchor(UiVec target,UiVec eye,UiVec forward){
+    const auto offset=target-eye;
+    const auto distance=ui_length(offset);
+    if(!std::isfinite(distance)||distance<.04f)return eye+forward*.57f;
+    // Keep the apparent location over the picked point, but leave a gap
+    // above the surface. Both rendering and hit testing use this same pose.
+    return eye+offset*(std::clamp(distance-.045f,.57f,1.10f)/distance);
+}
+// The menu can be closer or farther than the picked surface. Its reading
+// position is therefore not the point to keep fixed during head translation.
+// Re-project the original pick from the new eye midpoint without re-picking.
+struct PieReadingTarget {
+    UiVec point{};
+    uint64_t generation=0;
+    bool resolve(UiVec eye,uint64_t space,UiVec& anchor)const{
+        if(space!=generation)return false;
+        const float distance=ui_length(point-eye);
+        if(!std::isfinite(distance)||distance<.04f)return false;
+        anchor=pie_reading_anchor(point,eye,{0,0,-1});
+        return true;
+    }
+};
 struct SpatialPieFacing {
-    float opening_yaw=0,opening_pitch=0,yaw=0,pitch=0,head_gain=.10f;
-    UiVec start_hand{};
-    bool physical_hand_angles=false; // Pie polish; transient no-interaction opening stays unchanged.
+    float opening_yaw=0,opening_pitch=0,opening_roll=0,yaw=0,pitch=0,head_gain=.10f;
+    UiVec start_hand{},view_normal{};
+    bool follow_viewer=false,physical_hand_angles=false; // Pie polish; transient no-interaction opening stays unchanged.
     static float limit(){return std::atan2(.025f,.32f)*57.2957795f;}
     UiVec target(UiVec anchor,UiVec head,UiVec hand)const{
         const auto v=head-anchor;const float horizontal=std::hypot(v.x,v.z);
         float dy=0,dp=0;
-        if(ui_length(v)>.08f&&horizontal>.02f){
+        if(!follow_viewer&&ui_length(v)>.08f&&horizontal>.02f){
             dy=std::remainder(std::atan2(v.x,v.z)*57.2957795f-opening_yaw,360.f)*head_gain;
-            dp=-std::atan2(v.y,horizontal)*57.2957795f*head_gain;
+            dp=(-std::atan2(v.y,horizontal)*57.2957795f-opening_pitch)*head_gain;
         }
-        const auto local=ui_rotate(ui_inverse(ui_euler(0,opening_yaw,0)),hand-anchor);
+        // Do not bake the hand's initial height into a downward-looking
+        // menu. Subsequent motion still produces the small hand tilt below.
+        const auto local=ui_rotate(ui_inverse(ui_euler(0,opening_yaw,0)),hand-(physical_hand_angles?start_hand:anchor));
         // Angular hand/anchor relationship includes depth. A distant hand
         // cannot tip the instrument like a hand actually using its plane.
         const float span=std::max(.32f,physical_hand_angles?ui_length(local):std::hypot(local.x,local.y));
@@ -38,15 +81,38 @@ struct SpatialPieFacing {
     }
     UiQuat begin(UiVec anchor,UiVec head,float base_yaw,UiVec hand){
         start_hand=hand;opening_yaw=base_yaw;opening_pitch=0;
-        const auto t=target(anchor,head,hand);yaw=opening_yaw+t.y;pitch=t.x;
-        return ui_euler(pitch,yaw,0);
+        view_normal=ui_unit(head-anchor);
+        // Only Pie opts into a player-facing base. Keep notices upright.
+        if(physical_hand_angles){
+            const auto v=head-anchor;
+            const auto h=std::hypot(v.x,v.z);
+            if(h>.055f)opening_yaw=std::atan2(v.x,v.z)*57.2957795f;
+            opening_pitch=-std::atan2(v.y,h)*57.2957795f;
+        }
+        opening_roll=0;
+        if(physical_hand_angles){
+            // Preserve screen horizontal at the opening pose, including when
+            // the pick is nearly below the user and yaw alone is ambiguous.
+            const auto basis=ui_euler(opening_pitch,opening_yaw,0);
+            const auto sideways=ui_rotate(ui_inverse(basis),ui_rotate(ui_euler(0,base_yaw,0),{1,0,0}));
+            if(std::hypot(sideways.x,sideways.y)>.15f)
+                opening_roll=std::atan2(sideways.y,sideways.x)*57.2957795f;
+        }
+        const auto t=target(anchor,head,hand);yaw=opening_yaw+t.y;pitch=opening_pitch+t.x;
+        return ui_euler(pitch,yaw,opening_roll);
     }
     UiQuat update(UiVec anchor,UiVec head,UiVec hand,float dt){
         const auto t=target(anchor,head,hand);
         const float a=1-std::exp(-std::clamp(dt,0.f,.05f)/(physical_hand_angles?.091f:.28f));
         yaw+=(opening_yaw+t.y-yaw)*a;
-        pitch+=(t.x-pitch)*a;
-        return ui_euler(pitch,yaw,0);
+        pitch+=(opening_pitch+t.x-pitch)*a;
+        const auto q=ui_euler(pitch,yaw,opening_roll);
+        if(!follow_viewer || ui_length(head-anchor)<.08f)return q;
+        // Transport the original horizontal axis along the changing sight
+        // line. No yaw flip when leaning across a nearly vertical view.
+        view_normal=ui_unit(view_normal*(1.f-a)+ui_unit(head-anchor)*a);
+        const auto initial=ui_rotate(ui_euler(opening_pitch,opening_yaw,0),{0,0,1});
+        return ui_mul(ui_from_to(initial,view_normal),q);
     }
 };
 // One plane for native Stock pixels and physical hand displacement. No option
@@ -65,10 +131,14 @@ struct SpatialPieInputPlane {
 };
 // A stick drives the same native pointer as the hand. Submenus only
 // accept actual visible regions. No option list or game action is inferred.
+inline bool pie_uses_stick(UiVec axes){
+    const float len=std::hypot(axes.x,axes.y);
+    return std::isfinite(len) && len>=.32f;
+}
 inline UiVec spatial_pie_stick(const SpatialPieInputPlane& plane,float x,float y) {
     const auto center=plane.pose.p;
     const float len=std::hypot(x,y);
-    if(!std::isfinite(len)||len<.32f||plane.pixels_x<=0||plane.pixels_y<=0||
+    if(!pie_uses_stick({x,y,0})||plane.pixels_x<=0||plane.pixels_y<=0||
        plane.stock_x<=0||plane.stock_y<=0)return center;
     x/=len;y/=len;
     float dx=x*100.f,dy=y*100.f;
@@ -131,14 +201,18 @@ inline bool spatial_pie_triangle_contact(const SpatialPieInputPlane& plane,const
 }
 // A projection is not contact with an infinite plane. Keep a finite physical
 // interaction volume, independently of the Stock radial menu's unbounded rays.
-inline bool spatial_pie_contains(const SpatialPieInputPlane& plane,UiVec hand){
-    const auto p=ui_rotate(ui_inverse(plane.pose.q),hand-plane.pose.p);
-    if(!std::isfinite(ui_length(p))||std::abs(p.z)>=.24f||std::hypot(p.x,p.y)>=.32f*plane.interaction_scale)return false;
-    if(!plane.visible_regions_only)return true;
+// A root menu also accepts directional selection in the gaps. A point
+// cursor belongs only on a visible Stock option, including its end cap.
+inline bool spatial_pie_over_option(const SpatialPieInputPlane& plane,UiVec hand){
     const auto xy=spatial_pie_pointer(plane,hand);
     const float x=xy.x*plane.stock_x,y=xy.y*plane.stock_y;
     for(unsigned i=0;i<plane.region_count;++i){const auto& r=plane.regions[i];
         if(x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom)return true;}
     return false;
+}
+inline bool spatial_pie_contains(const SpatialPieInputPlane& plane,UiVec hand){
+    const auto p=ui_rotate(ui_inverse(plane.pose.q),hand-plane.pose.p);
+    if(!std::isfinite(ui_length(p))||std::abs(p.z)>=.24f||std::hypot(p.x,p.y)>=.32f*plane.interaction_scale)return false;
+    return !plane.visible_regions_only || spatial_pie_over_option(plane,hand);
 }
 }

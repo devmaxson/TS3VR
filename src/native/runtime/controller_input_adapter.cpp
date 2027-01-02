@@ -60,11 +60,14 @@ bool configured = false;
 bool left_mouse_down = false;
 bool right_mouse_down = false;
 bool stock_pie_transaction_active = false;
+PieFirstReply stock_pie_first_reply{};
 ControllerHand stock_pie_owner = ControllerHand::None;
 ControllerPiePresentationState stock_pie_presentation{},stock_nointeraction_opening{};
 InventorySelection inventory_selection{};
 OpenXREyeRenderView stock_pie_press_views[2]{};
 SpatialPieInputPlane stock_pie_input_plane{};
+PieReadingTarget stock_pie_target{};
+UiVec stock_pie_world_point{};
 SpatialPieFacing stock_pie_facing{};ULONGLONG stock_pie_facing_tick=0;
 bool stock_pie_marker_input=false;
 float stock_pie_marker_offset_x=0,stock_pie_marker_offset_y=0;
@@ -168,7 +171,7 @@ constexpr uint32_t kStockNormalControl = 0x47E97A02;
 bool set_cursor_client(float x, float y,bool notify_move=true);
 bool send_primary_click();
 bool send_mouse_flag(DWORD flag);
-bool activate_hand_surface(uint32_t control,float x,float y,uint32_t hand) {
+bool activate_hand_surface(uint32_t control,float x,float y,uint32_t hand,UiVec* marker_center=nullptr) {
     if(control==kHandSimHudOpen) {
         if(!sim_browser_available || sim_browser_layer!=SimBrowserLayer::Closed ||
            stock_pie_transaction_active || god_menu_stock_visible)return false;
@@ -180,7 +183,9 @@ bool activate_hand_surface(uint32_t control,float x,float y,uint32_t hand) {
     if((control&0xffff0000u)==0x57490000u){
         uint32_t generation=0;float width=0,height=0;
         {std::lock_guard<std::mutex> lock(spatial_ui_surfaces_mutex);
-            for(const auto& surface:spatial_ui_surfaces)if(surface.control_id==control){generation=surface.stock_map_generation;width=surface.stock_pixel_width;height=surface.stock_pixel_height;break;}}
+            for(const auto& surface:spatial_ui_surfaces)if(surface.control_id==control){generation=surface.stock_map_generation;width=surface.stock_pixel_width;height=surface.stock_pixel_height;
+                if(marker_center)*marker_center={surface.position_x,surface.position_y,surface.position_z};
+                break;}}
         RECT client{};if(!GetClientRect(game_window,&client)||client.right<=0||client.bottom<=0||width<=0||height<=0)return false;
         // Managed UIMouseEventArgs uses the Stock UI canvas. Win32 mouse input
         // uses client pixels; these differ in the bounded test environment window.
@@ -490,7 +495,8 @@ bool project_controller_to_spatial_ui(
         const auto& authoring=hand_ui_calibration_edit();
         const bool marker=(surface.control_id&0xffff0000u)==0x57490000u;
         if(marker&&!god_world_info_active&&source_hand!=hand_panel_ray_hand())continue;
-        if(surface.control_id!=kStudioViewport && distance>god_current_ray_reach())continue;
+        if(surface.control_id!=kStudioViewport &&
+           !god_surface_in_reach(distance,marker,marker && stock_flow_input_active()))continue;
         // Mere proximity is not Direct Touch ownership; the common ray remains valid.
         const float x = local_origin.x + local_direction.x * distance;
         const float y = local_origin.y + local_direction.y * distance;
@@ -573,7 +579,7 @@ bool project_logical_touch_to_spatial_ui(
             surface.width <= 0.0f || surface.height <= 0.0f ||
             surface.stock_right <= surface.stock_left ||
             surface.stock_bottom <= surface.stock_top) continue;
-        if (is_text_keyboard_control(surface.control_id)||surface.control_id==kTextKeyboardGap||surface.control_id==kLessonBody||surface.control_id==kStudioViewport) continue;
+        if (is_text_keyboard_control(surface.control_id)||surface.control_id==kTextKeyboardGap||surface.control_id==kLessonBody||surface.control_id==kLessonPractice||surface.control_id==kStudioViewport) continue;
         if (contact_latched && direct_touch_latched_control[source_hand] != 0 &&
             surface.control_id != direct_touch_latched_control[source_hand]) continue;
         Quaternion orientation{
@@ -1057,7 +1063,7 @@ void controller_input_adapter_set_window(HWND window) {
 
 void begin_stock_pie_presentation(const OpenXRControllerSnapshot& snapshot,uint32_t index,
                                   const OpenXREyeRenderView* views,bool views_available,
-                                  float x,float y,ULONGLONG now_ms,bool inventory=false,const GodPickResult* target=nullptr) {
+                                  float x,float y,ULONGLONG now_ms,bool inventory=false,const GodPickResult* target=nullptr,const UiVec* marker_center=nullptr) {
     if(views_available)std::copy_n(views,2,stock_pie_press_views);
     if(stock_pie_marker_input&&views_available){
         // A marker invokes Stock at its UI action coordinate,
@@ -1074,11 +1080,14 @@ void begin_stock_pie_presentation(const OpenXRControllerSnapshot& snapshot,uint3
         }else{stock_pie_marker_offset_x=0;stock_pie_marker_offset_y=0;}
     }
     stock_pie_transaction_active = true;
+    stock_pie_first_reply.start(now_ms,!inventory && vr_pie_stick());
     stock_pie_owner = static_cast<ControllerHand>(index);
     stock_pie_presentation.active = true;
     stock_pie_presentation.target_anchored=false;
+    stock_pie_target={};
     stock_pie_presentation.scale=vr_pie_scale();
     stock_pie_presentation.ray_contact={};
+    stock_pie_presentation.ray_on_option={};
     stock_pie_presentation.inventory_sequence=inventory?inventory_selection.sequence:0;
     stock_pie_presentation.owner = index;
     stock_pie_presentation.pointer_x = x;
@@ -1114,22 +1123,30 @@ void begin_stock_pie_presentation(const OpenXRControllerSnapshot& snapshot,uint3
         anchor=inventory?eye+ui_rotate(hand_panel_heading({views[0].orientation_x,views[0].orientation_y,
             views[0].orientation_z,views[0].orientation_w}),{0,-.055f,-.48f})
             :grip.p+ui_rotate(opening,{0,0,-.125f})+UiVec{0,grip.p.y-eye.y>.10f?-.06f:.06f,0};
-        stock_pie_facing.head_gain=.22f;
+        stock_pie_facing.follow_viewer=true;
         stock_pie_facing.physical_hand_angles=true;
         auto q=inventory?opening:stock_pie_facing.begin(anchor,eye,std::atan2(to.x,to.z)*57.2957795f,grip.p);
+        // The accepted map tag has its own tracking-space position. A
+        // physical world pick here would address the lot behind the tag.
+        if(!inventory && stock_pie_marker_input && marker_center && vr_pie_at_target() &&
+           std::isfinite(ui_length(*marker_center-eye)) && ui_length(*marker_center-eye)>.04f){
+            stock_pie_target={*marker_center,snapshot.reference_space_generation};
+            anchor=pie_reading_anchor(*marker_center,eye,to*(-1.f));
+            q=stock_pie_facing.begin(anchor,eye,std::atan2(to.x,to.z)*57.2957795f,grip.p);
+            stock_pie_presentation.target_anchored=true;
+        }
         if(!inventory && !stock_pie_marker_input && vr_pie_at_target() && target && target->valid &&
            target->hand==index && target->generation==snapshot.reference_space_generation &&
            now_ms>=target->tick && now_ms-target->tick<180){
             const auto aim=ui_pose(snapshot.hands[index].aim);
             const auto along=target->local-aim.p;
             const auto distance=ui_length(along);
-            if(distance>.08f && distance<=god_current_ray_reach()+.025f){
-                const auto proposed=target->local-ui_unit(along)*.015f;
-                const auto look=eye-proposed;
-                const auto horizontal=std::hypot(look.x,look.z);
-                if(ui_length(look)>.08f && horizontal>.005f){
-                    q=ui_euler(-std::atan2(look.y,horizontal)*57.2957795f,
-                               std::atan2(look.x,look.z)*57.2957795f,0);
+            if(pie_world_anchor_in_reach(distance,god_world_reach())){
+                const auto proposed=pie_reading_anchor(target->local,eye,to*(-1.f));
+                if(ui_length(eye-proposed)>.08f){
+                    q=stock_pie_facing.begin(proposed,eye,std::atan2(to.x,to.z)*57.2957795f,grip.p);
+                    stock_pie_world_point=target->world;
+                    stock_pie_target={target->local,snapshot.reference_space_generation};
                     anchor=proposed;
                     stock_pie_presentation.target_anchored=true;
                     Log::instance().write("spatial-pie","target anchor from matched native pick");
@@ -1283,8 +1300,12 @@ void controller_input_adapter_tick() {
     const bool new_independent_window=opened_sequence!=independent_sequence;independent_sequence=opened_sequence;
     bool live_pie=stock_pie_window_visible;unsigned stock_depth=0;
     const bool lifecycle_known=stock_pie_lifecycle(live_pie,stock_depth);
+    const bool awaiting_begin=stock_pie_first_reply.waiting(now_ms,
+        stock_pie_transaction_active && snapshot.session_focused && snapshot.sample_complete &&
+        snapshot.reference_space_generation==stock_pie_presentation.reference_space_generation,
+        live_pie);
     if(stock_pie_transaction_active&&(god_object_window_visible||new_independent_window||
-       (lifecycle_known&&!live_pie&&!interaction_state.interaction_active))){
+       (lifecycle_known&&!live_pie&&!awaiting_begin&&!interaction_state.interaction_active))){
         // End retires its presentation owner on observation, not on the next
         // physical Press. Preserve fresh edges; only the old held gesture must
         // release before it can address an independent Stock window.
@@ -1446,7 +1467,7 @@ void controller_input_adapter_tick() {
        !(town_editor&&(stock_ui_transaction_active||stock_tool_transaction_active||town_wrist_press.control))){
         const unsigned operative=hand_panel_ray_hand();float x=0,y=0;uint32_t control=0;
         if(operative<2&&project_controller_to_spatial_ui(snapshot.hands[operative].aim,operative,snapshot.reference_space_generation,x,y,control)&&
-           control!=kStudioViewport && control!=kTextKeyboardGap && control!=kLessonBody && !is_text_keyboard_control(control) &&
+           control!=kStudioViewport && control!=kTextKeyboardGap && control!=kLessonBody && control!=kLessonPractice && !is_text_keyboard_control(control) &&
            (!native_detail_scroll || control==kHandSimDetailBody || control==kHandSimHudMoodEffects)){
             RECT client{};POINT origin{};
             if(client_extent(client,origin)){
@@ -1522,7 +1543,12 @@ void controller_input_adapter_tick() {
            !stock_ui_transaction_active && !stock_tool_transaction_active &&
            old_mode==RightStickMode::None && stock_lesson_options_active())
             set_sim_hand_hud_open(false,now_ms);
-        if(sim_hand_hud_open && !grip_held) {
+        if(context==3 && dir==5 && lesson_teaching_tags.load() && !grip_held &&
+           !hand_panel_blocks_input(1) && !god_menu_stock_visible && !browser_open) {
+            // The game owns map mode during Show Sim. Toggle only the
+            // tutorial's display, without closing Stock's tag adapter.
+            ++lesson_practice_tags;
+        } else if(sim_hand_hud_open && !grip_held) {
             set_sim_hand_hud_open(false,now_ms);
         } else if(browser_back) {
             // Back already consumed this input frame.
@@ -1595,8 +1621,36 @@ void controller_input_adapter_tick() {
                 Log::instance().write("stock-editor-stereo","Stock town marker selection acknowledged");
         }
     }
+    // Use the ordinary live tag adapter, never request the desktop map.
+    // Leaving the far detent closes only a set opened automatically.
+    static bool overview_open=false,overview_consumed=false;
+    static uint64_t next_overview_poll=0;
+    const bool overview=context==0 && !editor && !god_build_buy && god_overview.load() && sim_browser_available;
+    if(right_ui.mode!=RightStickMode::WorldInfo)overview_open=false;
+    if(!overview || new_world){
+        if(overview_open){
+            right_ui.close_current(now_ms);god_world_info_active=false;
+            god_world_info_exit_direction=0;god_world_info_transition_tick=now_ms;
+            StockWorldInfoStatus status{};stock_world_info_request(false,status);
+        }
+        overview_open=false;overview_consumed=false;
+    }else if(dir==5 || right_ui.mode==RightStickMode::WorldInfo){
+        overview_consumed=true;
+    }else if(!overview_consumed && now_ms>=next_overview_poll && !dir && menu_allowed &&
+             !browser_open && !grip_held && !stock_tool_transaction_active && !stock_pie_transaction_active &&
+             !stock_ui_transaction_active && !god_menu_stock_visible && right_ui.mode==RightStickMode::None){
+        next_overview_poll=now_ms+250;
+        StockWorldInfoStatus status{};
+        if(stock_world_info_request(true,status)&&status.heartbeat){
+            overview_open=overview_consumed=true;
+            right_ui.mode=RightStickMode::WorldInfo;world_info_activity=now_ms;
+            god_world_info_active=true;god_world_info_hand=1;god_world_info_exit_direction=0;
+            god_world_info_transition_tick=now_ms;
+            Log::instance().write("right-stick-ui","show map tags at maximum zoom");
+        }
+    }
     if(right_ui.mode==RightStickMode::WorldInfo){
-        if(god_world_info_hover||stock_pie_transaction_active||snapshot.hands[0].trigger_pressed||snapshot.hands[1].trigger_pressed)
+        if(overview||god_world_info_hover||stock_pie_transaction_active||snapshot.hands[0].trigger_pressed||snapshot.hands[1].trigger_pressed)
             world_info_activity=now_ms;
         if(now_ms-world_info_activity>=12000){
             right_ui.close_current(now_ms);god_world_info_active=false;god_world_info_exit_direction=0;god_world_info_transition_tick=now_ms;
@@ -1672,16 +1726,30 @@ void controller_input_adapter_tick() {
         openxr_session_get_latest_input_surface(&input_surface) &&
         input_surface.reference_space_generation == snapshot.reference_space_generation;
 
-    if(stock_pie_transaction_active&&views_available&&!stock_pie_presentation.inventory_sequence&&!stock_pie_presentation.target_anchored){
+    if(stock_pie_transaction_active&&views_available&&!stock_pie_presentation.inventory_sequence){
         const UiVec eye{(views[0].position_x+views[1].position_x)*.5f,(views[0].position_y+views[1].position_y)*.5f,(views[0].position_z+views[1].position_z)*.5f};
-        const UiVec anchor{stock_pie_presentation.anchor_position_x,stock_pie_presentation.anchor_position_y,stock_pie_presentation.anchor_position_z};
+        UiVec anchor{stock_pie_presentation.anchor_position_x,stock_pie_presentation.anchor_position_y,stock_pie_presentation.anchor_position_z};
+        // Camera transitions can move the world around the VR origin even
+        // without a Grip gesture. Keep the accepted surface point in world
+        // coordinates. Map tags already supply a tracking-space position.
+        if(stock_pie_presentation.target_anchored && !stock_pie_marker_input &&
+           stock_pie_target.generation==snapshot.reference_space_generation){
+            god_project_pick(stock_pie_world_point,stock_pie_target.generation,stock_pie_target.point);
+        }
+        if(stock_pie_presentation.target_anchored &&
+           stock_pie_target.resolve(eye,snapshot.reference_space_generation,anchor)){
+            stock_pie_presentation.anchor_position_x=anchor.x;
+            stock_pie_presentation.anchor_position_y=anchor.y;
+            stock_pie_presentation.anchor_position_z=anchor.z;
+            stock_pie_input_plane.pose.p=anchor;
+        }
         const unsigned owner=stock_pie_presentation.owner;
         const auto hand=owner<2&&snapshot.hands[owner].grip.position_tracked?ui_pose(snapshot.hands[owner].grip).p:anchor;
-        const auto q=stock_pie_facing.update(anchor,eye,vr_pie_stick()?stock_pie_facing.start_hand:hand,float(now_ms-stock_pie_facing_tick)*.001f);stock_pie_facing_tick=now_ms;
+        const auto q=stock_pie_facing.update(anchor,eye,(vr_pie_stick()||stock_pie_presentation.target_anchored)?stock_pie_facing.start_hand:hand,float(now_ms-stock_pie_facing_tick)*.001f);stock_pie_facing_tick=now_ms;
         stock_pie_presentation.anchor_orientation_x=q.x;stock_pie_presentation.anchor_orientation_y=q.y;
         stock_pie_presentation.anchor_orientation_z=q.z;stock_pie_presentation.anchor_orientation_w=q.w;
         // Publish and select against the identical live plane, including a
-        // released Stock submenu. No second render-only orientation exists.
+        // released Stock submenu. Pose updates never change Stock's pick.
         stock_pie_input_plane.pose.q=q;
     }
     ControllerInteractionFrameInput input{};
@@ -1729,20 +1797,33 @@ void controller_input_adapter_tick() {
                 // Preserve an existing legitimate sample. Otherwise evaluate the
                 // same skinned geometry used by the visible hand, on this plane.
                 if(vr_pie_stick()){
-                    pie_contact[index]=stock_pie_input_plane.pose.p;
+                    // One owner and one native pointer. A deliberate stick
+                    // deflection takes priority. At rest use the same plane
+                    // as the rendered ray, even on a controller without axes.
+                    const auto& plane=stock_pie_input_plane;
+                    pie_contact[index]=plane.pose.p;
+                    destination.pointer_valid=index==stock_pie_presentation.owner &&
+                        input.session_focused && input.sample_complete &&
+                        !reference_space_changed && destination.tracking_valid;
                     if(index==stock_pie_presentation.owner){
-                        const bool readable=input.session_focused && input.sample_complete &&
-                            !reference_space_changed && source.stick_active && destination.tracking_valid;
-                        if(!readable){stick_ready=false;stick_commit=false;}
-                        else if(std::hypot(source.stick_x,source.stick_y)<.2f)stick_ready=true;
-                        if(stick_ready){
-                            const auto& plane=stock_pie_input_plane;
-                            if(!stick_commit)stick_held={source.stick_x,source.stick_y,0};
+                        if(!destination.pointer_valid){stick_ready=false;stick_commit=false;}
+                        else{
+                            if(!source.stick_active)stick_ready=false;
+                            else if(std::hypot(source.stick_x,source.stick_y)<.2f)stick_ready=true;
+                            if(!stick_commit)
+                                stick_held=stick_ready?UiVec{source.stick_x,source.stick_y,0}:UiVec{};
+                            // Latch the input method through the confirming
+                            // release. Never commit the click that opened it.
                             if(!opening_phone_press && source.trigger_pressed)stick_commit=true;
-                            pie_contact[index]=spatial_pie_stick(plane,stick_held.x,stick_held.y);
+                            if(pie_uses_stick(stick_held)){
+                                pie_contact[index]=spatial_pie_stick(plane,stick_held.x,stick_held.y);
+                            }else{
+                                pie_ray_contact[index]=spatial_pie_ray_contact(
+                                    plane,ui_pose(source.aim),god_current_ray_reach(),pie_contact[index]);
+                            }
                             if(!source.trigger_pressed)stick_commit=false;
                         }
-                    }else destination.pointer_valid=false;
+                    }
                 }else if(stock_pie_presentation.target_anchored){
                     destination.pointer_valid=source.aim.position_tracked&&source.aim.orientation_tracked;
                     pie_contact[index]=stock_pie_input_plane.pose.p;
@@ -2008,7 +2089,7 @@ void controller_input_adapter_tick() {
                         <<" tool_owner="<<int(stock_tool_owner)<<" pie_txn="<<stock_pie_transaction_active
                         <<" scene="<<scene_known<<'/'<<scene_forwards<<'/'<<scene_window
                         <<" preview="<<preview_known<<'/'<<preview.held_object<<'/'<<preview.epoch
-                        <<" scale="<<scale<<" reach_m="<<god_current_ray_reach()
+                        <<" scale="<<scale<<" reach_m="<<god_world_reach()
                         <<" aim="<<source.aim.position_x<<','<<source.aim.position_y<<','<<source.aim.position_z
                         <<" gpu="<<native_hit.valid<<'/'<<native_hit.hand<<'/'<<(now_ms-native_hit.tick)
                         <<" gpu_distance_m="<<ui_length(native_hit.local-current_pose.p)
@@ -2055,7 +2136,7 @@ void controller_input_adapter_tick() {
             const auto id=spatial_ui_control[h];
             const bool mode=id>=0x8FEFFA02u && id<=0x8FEFFA04u;
             const bool category=sim_browser_layer==SimBrowserLayer::Categories && sim_category_id(id);
-            return (mode || category || id==entry_create || id==entry_move || id==entry_choose || id==kLessonCard || id==kLessonBody || id==kLessonTarget || id==0x5453508du || id==kHandSimHudOpen || sim_hand_wish_page(id-kHandSimHudFirst)) && input.hands[h].pointer_valid &&
+            return (mode || category || id==entry_create || id==entry_move || id==entry_choose || id==kLessonCard || id==kLessonBody || id==kLessonPractice || id==kLessonTarget || id==0x5453508du || id==kHandSimHudOpen || id==kHandSimHudFirst || sim_hand_wish_page(id-kHandSimHudFirst)) && input.hands[h].pointer_valid &&
                 input.hands[h].tracking_valid && !hand_panel_blocks_input(h) ? id : 0;
         };
         const auto primary=hand_panel_ray_hand();
@@ -2077,7 +2158,8 @@ void controller_input_adapter_tick() {
         stock_pie_input_plane.sequence==stock_pie_presentation.sequence&&
         stock_pie_input_plane.stock_identity==current_pie_identity&&
         input.hands[h].pointer_valid&&input.hands[h].tracking_valid&&
-        (vr_pie_stick()||!stock_pie_presentation.target_anchored||pie_ray_contact[h])&&
+        ((vr_pie_stick() && pie_uses_stick(stick_held))||pie_ray_contact[h]||
+         (!vr_pie_stick() && !stock_pie_presentation.target_anchored))&&
         spatial_pie_contains(stock_pie_input_plane,pie_contact[h]);
     static std::array<bool,2> last_mesh_contact{};static unsigned contact_logs=0;
     // A real trigger outside all panels has no pointer-valid transition.
@@ -2103,7 +2185,10 @@ void controller_input_adapter_tick() {
         if(dismiss_press[h])input.hands[h].trigger.pressed=false;
     }
     stock_pie_presentation.visible_hand_contact=pie_mesh_contact;
-    for(unsigned h=0;h<2;++h)stock_pie_presentation.ray_contact[h]=pie_ray_contact[h]&&pie_valid[h];
+    stock_pie_presentation.ray_contact=pie_ray_contact;
+    for(unsigned h=0;h<2;++h)
+        stock_pie_presentation.ray_on_option[h]=pie_ray_contact[h] && pie_valid[h] &&
+            spatial_pie_over_option(stock_pie_input_plane,pie_contact[h]);
     stock_pie_presentation.selection_contact=pie_contact;
     for(unsigned h=0;h<2;++h)if(last_mesh_contact[h]!=pie_mesh_contact[h]){
         last_mesh_contact[h]=pie_mesh_contact[h];if(contact_logs++<96){std::ostringstream log;
@@ -2140,7 +2225,7 @@ void controller_input_adapter_tick() {
         const bool object=hover_object && pick_request.hand==beam_hand && native_hit.hand==beam_hand;
         engaged |= pointing.tracking_valid && (aimed || frame || object || god_world_info_hover.load()!=0);
     }
-    world_beam_visible.store(idle.visible(now_ms,engaged),std::memory_order_relaxed);
+    world_beam_visible.store(idle.visible(now_ms,engaged || furniture_ray_active()),std::memory_order_relaxed);
     StockPresentationReceipt receipt{};
     if(stock_presentation_tick(hover_object,hand_panel_take_close(),receipt)){
         hand_panel_save_context(receipt.current,receipt.saved,receipt.save_sequence,receipt.world_session);
@@ -2388,8 +2473,14 @@ void controller_input_adapter_tick() {
             }
             continue;
         }
+        UiVec marker_center{};
         switch (transition) {
             case ControllerPrimaryTransition::Begin:
+                if(surface==kLessonPractice){
+                    if(input.hands[index].pointer_valid && game_window_accepts_vr_input())
+                        ++lesson_practice_next;
+                    break;
+                }
                 if(surface==kTextKeyboardGap||surface==kLessonBody)break;
                 if(!is_text_keyboard_control(surface) && hand_panels()[hand_panel_keyboard].input_enabled &&
                     hand_panels()[hand_panel_keyboard].valid){
@@ -2482,7 +2573,7 @@ void controller_input_adapter_tick() {
                     }
                 }
                 if (input.hands[index].pointer_valid &&
-                    activate_hand_surface(spatial_ui_control[index],input.hands[index].pointer_x,input.hands[index].pointer_y,index)) {
+                    activate_hand_surface(spatial_ui_control[index],input.hands[index].pointer_x,input.hands[index].pointer_y,index,&marker_center)) {
                     if (town_editor && (spatial_ui_control[index]&0xffff0000u)==0x57490000u) {
                         // A marker can replace the active UI before Trigger is
                         // released. The same press must not click its successor.
@@ -2542,7 +2633,8 @@ void controller_input_adapter_tick() {
                     native_press_hold_until=stock_pie_marker_input?0:now_ms+(god_stock_pick_observer_ready?1500:250);
                     begin_stock_pie_presentation(snapshot,index,views,views_available,
                         input.hands[index].pointer_x,input.hands[index].pointer_y,now_ms,stock_phone,
-                        god_stock_pick_matches(native_hit,stock_hit,now_ms)?&native_hit:nullptr);
+                        god_stock_pick_matches(native_hit,stock_hit,now_ms)?&native_hit:nullptr,
+                        stock_pie_marker_input&&!stock_phone?&marker_center:nullptr);
                     stick_ready=false;stick_commit=false;
                     opening_phone_press=(stock_phone||vr_pie_stick())?stock_pie_presentation.sequence:0;
                     log_stock_pie_gateway(
@@ -2757,7 +2849,7 @@ void controller_input_adapter_tick() {
             if (input.hands[index].pointer_valid && input.session_focused &&
                 spatial_ui_control[index]!=kHandPageScrollUp && spatial_ui_control[index]!=kHandPageScrollDown &&
                 spatial_ui_control[index]!=kHandSimHudOpen &&
-                !is_text_keyboard_control(spatial_ui_control[index]) && spatial_ui_control[index]!=kTextKeyboardGap && spatial_ui_control[index]!=kLessonBody ) {
+                !is_text_keyboard_control(spatial_ui_control[index]) && spatial_ui_control[index]!=kTextKeyboardGap && spatial_ui_control[index]!=kLessonBody && spatial_ui_control[index]!=kLessonPractice ) {
                 const bool world_marker=(spatial_ui_control[index]&0xffff0000u)==0x57490000u;
                 // A marker owns its tooltip by identity and generation. Its
                 // click placeholder cannot identify a Stock window for hover.
@@ -2795,6 +2887,13 @@ void controller_input_adapter_tick() {
     const unsigned rotation_hand=hand_panel_ray_hand();
     StockPlacementPreviewSnapshot preview{};
     const bool stock_preview=stock_placement_preview_snapshot(preview);
+    // Reuse the game's confirmed placement sample. A ray over a couch,
+    // a pressed trigger or just a moving hand is not a pickup.
+    const auto lesson_object=stock_preview?preview.held_object:0;
+    if(lesson_object!=lesson_held_object.load()){
+        lesson_rotated_object=0;
+        lesson_held_object=lesson_object;
+    }
     static unsigned placement_profile=~0u;
     if(!stock_preview)placement_profile=~0u;
     else if(placement_profile!=snapshot.tutorial_profile[1]){
@@ -2871,10 +2970,12 @@ void controller_input_adapter_tick() {
     const int rotate=placement_rotation.update(rotation_eligible&&yaw_valid,
         preview.held_object,rotation_hand,snapshot.reference_space_generation,controller_yaw);
     if(rotate){
-        if(send_stock_placement_rotate(rotate))Log::instance().write("placement-rotation",
+        if(send_stock_placement_rotate(rotate)){
+            lesson_rotated_object=preview.held_object;
+            Log::instance().write("placement-rotation",
             std::string(rotate<0?"left":"right")+" hand="+std::to_string(rotation_hand)+
             " stock-held="+std::to_string(preview.held_object)+" mode="+std::to_string(preview.mode));
-        else placement_rotation.reset();
+        }else placement_rotation.reset();
     }
 
     const bool back_requested = input.session_focused &&

@@ -43,8 +43,79 @@ inline constexpr std::array kTextKeyboardKeys{
     TextKeyboardKey{6,3,1,L'b',L'B'}, TextKeyboardKey{7,3,1,L'n',L'N'},
     TextKeyboardKey{8,3,1,L'm',L'M'}, TextKeyboardKey{9,3,1,L'\u00df',L'\u00df'},
     TextKeyboardKey{10,3,1,L'.',L'.'}, TextKeyboardKey{11,3,1,L',',L','},
-    TextKeyboardKey{2,4,8,L' ',L' ',L"\u2423"},
+    TextKeyboardKey{4,4,4,L' ',L' ',L"\u2423"},
+    TextKeyboardKey{2,4,1,L'-',L'_'}, TextKeyboardKey{3,4,1,L'=',L'+'},
+    TextKeyboardKey{8,4,1,L'`',L'~'}, TextKeyboardKey{9,4,1,L'<',L'>'},
 };
+
+// The compact shape, hit rectangles and control IDs are shared across
+// all text fields. Layout changes affect the two printable layers only.
+using TextKeyboardLayout=std::array<TextKeyboardKey,kTextKeyboardKeys.size()>;
+inline unsigned keyboard_scan(const TextKeyboardKey& k){
+    switch(k.row){
+    case 0:return k.column<10?2+k.column:0;
+    case 1:return 0x10+k.column;
+    case 2:return k.column==11?0x2b:0x1e+k.column;
+    case 3:return k.column>=2?0x2c+k.column-2:0;
+    case 4:return k.column==2?0x0c:k.column==3?0x0d:k.column==8?0x29:k.column==9?0x56:0;
+    }
+    return 0;
+}
+inline TextKeyboardLayout keyboard_fallback(LANGID language) {
+    auto keys=kTextKeyboardKeys;
+    auto row=[&](unsigned r,const wchar_t* low,const wchar_t* high){
+        for(auto& k:keys)if(k.row==r && keyboard_scan(k)){
+            k.normal=*low++;k.upper=*high++;
+        }
+    };
+    row(0,L"1234567890",L"!@#$%^&*()");
+    row(1,L"qwertyuiop[]",L"QWERTYUIOP{}");
+    row(2,L"asdfghjkl;'\\",L"ASDFGHJKL:\"|");
+    row(3,L"zxcvbnm,./",L"ZXCVBNM<>?");
+    const auto primary=PRIMARYLANGID(language);
+    if(primary==LANG_GERMAN || primary==LANG_CZECH || primary==LANG_HUNGARIAN ||
+       primary==LANG_SLOVAK || language==0x100c || language==0x0810) {
+        row(1,L"qwertzuiopü+",L"QWERTZUIOPÜ*");
+        row(2,L"asdfghjklöä#",L"ASDFGHJKLÖÄ'");
+        row(3,L"yxcvbnm,.-",L"YXCVBNM;:_");
+        if(primary==LANG_GERMAN){
+            row(0,L"1234567890",L"!\"§$%&/()=");
+            keys[47].normal=L'ß';keys[47].upper=L'?';
+        }
+    }else if(language==0x040c || language==0x080c){
+        row(0,L"&é\"'(-è_çà",L"1234567890");
+        row(1,L"azertyuiop^$",L"AZERTYUIOP¨£");
+        row(2,L"qsdfghjklmù*",L"QSDFGHJKLM%µ");
+        row(3,L"wxcvbn,;:!",L"WXCVBN?./§");
+    }else if(primary==LANG_RUSSIAN){
+        row(1,L"йцукенгшщзхъ",L"ЙЦУКЕНГШЩЗХЪ");
+        row(2,L"фывапролджэ\\",L"ФЫВАПРОЛДЖЭ/");
+        row(3,L"ячсмитьбю.",L"ЯЧСМИТЬБЮ,");
+        keys[49].normal=L'ё';keys[49].upper=L'Ё';
+    }
+    return keys;
+}
+inline TextKeyboardLayout keyboard_layout(HKL layout,LANGID fallback) {
+    auto keys=keyboard_fallback(layout?LOWORD(reinterpret_cast<ULONG_PTR>(layout)):fallback);
+    if(!layout)return keys;
+    for(auto& k:keys){
+        const unsigned scan=keyboard_scan(k);
+        if(!scan)continue;
+        const auto vk=MapVirtualKeyExW(scan,MAPVK_VSC_TO_VK_EX,layout);
+        if(!vk)continue;
+        for(int shift=0;shift<2;++shift){
+            BYTE state[256]{};
+            if(shift)state[VK_SHIFT]=0x80;
+            wchar_t chars[8]{};
+            // Do not change the player's pending dead key or modifier state.
+            const int len=ToUnicodeEx(vk,scan,state,chars,8,4,layout);
+            if((len==1||len<0) && chars[0]>=32 && chars[0]!=127 &&
+               (chars[0]<0xd800 || chars[0]>0xdfff))
+                (shift?k.upper:k.normal)=chars[0];
+        }
+    }
+    return keys;
+}
 
 inline bool is_text_keyboard_control(uint32_t control) {
     return control >= kTextKeyboardFirst && control - kTextKeyboardFirst < kTextKeyboardKeys.size();

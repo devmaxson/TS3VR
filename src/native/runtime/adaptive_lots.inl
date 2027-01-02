@@ -64,6 +64,39 @@ void seal() noexcept {
     } catch (...) {}
 }
 
+// On the lowest graphics preset the protected home can consume the
+// entire allowance, even hundreds of metres away. Use the existing
+// validated caller-local limit, never the player's saved graphics value.
+// Keep the original winners and let Stock rank *only* the extra tail.
+bool near_capacity(StockExactLotRawRecord* records, size_t length, unsigned cap,
+                   float radiusSq, unsigned& effective) noexcept {
+    if (!limit || *limit!=cap || !cap || cap>=3 || length<=cap || length>MaximumLots ||
+        !stock_hmd_view_admission_candidate || !god_navigation_ready ||
+        !openxr_vulkan_world_thread(active_d3d9_device) || !requested() || study()) return false;
+    unsigned protectedCount=0;
+    for(unsigned i=0;i<cap;++i)
+        if(records[i].transient_state>0)++protectedCount;
+    if(!protectedCount)return false;
+    unsigned nearby=0;
+    for(size_t i=cap;i<length;++i){
+        const auto& item=records[i];
+        if(item.lot && !item.transient_state && std::isfinite(item.raw_distance_sq)
+           && item.raw_distance_sq>=0.f && item.raw_distance_sq<radiusSq &&
+           item.raw_distance_sq<45.f*45.f && ++nearby>=3-cap)break;
+    }
+    if(!nearby)return false;
+    const unsigned goal=cap+nearby;
+    original_stock_lot_partial_sort(records+cap,records+goal,records+length);
+    finished_neighbors::clear();
+    effective=*limit=goal;
+    static thread_local bool reported=false;
+    if(!reported){
+        reported=true;
+        Log::instance().write("lot-near-capacity","protected prefix retained, local limit="+std::to_string(goal));
+    }
+    return true;
+}
+
 template<class Visibility>
 bool apply(StockExactLotRawRecord* records, size_t length, unsigned cap, float radiusSq,
            const SimsVector3& center, const SimsVector3& interest, Visibility&& currentVisibility, unsigned& effective) noexcept {

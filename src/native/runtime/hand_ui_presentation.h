@@ -13,7 +13,7 @@ namespace ts3vr {
 inline constexpr float sim_browser_detail_height=602.f;
 
 inline constexpr bool lesson_uses_both_hands(unsigned step){
-    return step==2 || step==4 || step==5 || step==17;
+    return step==2 || step==4 || step==5 || step==17 || step==22;
 }
 
 // Only the first Buy lesson uses this Stock layout. The tool backdrop is
@@ -64,12 +64,207 @@ bool lesson_catalog_regions(float left,float top,float right,float bottom,
 
 // Rendered privately from the current game's localized controls. No screen
 // capture, file asset or UI handle is retained in the texture cache.
+// An exercise is presentation state only. It never writes a tutorial state,
+// advances a stock dialog, or survives a world/lesson restart.
+enum class LessonExercise {
+    none, zoomOut, zoomIn, hideTags, showTags, pin, unpin, detach, dock,
+    stretch, bend, moveWindow, findNeeds, openNeeds, closeNeeds,
+    chooseNeeds, inspectWish, openMood, readMood, pickup, place, rotate
+};
 struct IntroCard {
     std::wstring title,body;
     bool next=false;
     unsigned next_state=0;
     unsigned gesture=0,profile=4,phase=0,left_profile=4;
+    LessonExercise exercise=LessonExercise::none;
 };
+struct LessonPracticeSample {
+    uint64_t world=0,now=0;
+    unsigned skip=0,tags=0;
+    bool rendered=false,art=false,controller=false,stick=false,canBrowse=false;
+    bool categories=false,needsSelected=false,detail=false;
+    bool message=false,pinned=false,wrist=false,detached=false;
+    bool catalog=false,moving=false,paired=false;
+    float scale=1,curve=0,x=0,y=0,z=0;
+    bool atLimit=false,wish=false,drawer=false,holding=false,turned=false,pie=false;
+};
+struct LessonPractice {
+    using E=LessonExercise;
+    E current=E::none;
+    unsigned step=~0u,skip=0,tags=0;
+    uint64_t world=0,last=0,aimSince=0;
+    bool drawn=false,canSkip=false,visited=false;
+    bool grabbed=false;
+    float initial=0,x=0,y=0,z=0;
+    std::wstring lock,unlock;
+    static bool optional(E e){
+        return e==E::pin||e==E::unpin||e==E::detach||e==E::dock||
+            e==E::stretch||e==E::bend||e==E::moveWindow;
+    }
+    void enter(E e,const LessonPracticeSample& s){
+        current=e;skip=s.skip;tags=s.tags;drawn=false;grabbed=false;
+    }
+    static bool cameraMotion(E e,int request){
+        // The desktop camera only needs one genuine zoom event. Do not
+        // signal it on the first half of the two-direction exercise.
+        return e!=E::zoomOut && (e!=E::zoomIn || request==-5);
+    }
+    static std::array<std::wstring,6> sections(const std::wstring& text,unsigned& count){
+        std::array<std::wstring,6> result{};
+        count=0;
+        for(size_t pos=0;pos<text.size();){
+            auto end=text.find(L'~',pos);
+            if(end==pos||count==result.size()||(end!=std::wstring::npos && end+1==text.size())){count=0;break;}
+            result[count++]=text.substr(pos,end-pos);
+            if(end==std::wstring::npos)break;
+            pos=end+1;
+        }
+        return result;
+    }
+    void update(IntroCard& c,const LessonPracticeSample& s){
+        if(!s.rendered || c.body.empty()){drawn=false;return;}
+        if(world!=s.world || s.now-last>2500 || (c.gesture==18 && step!=18)){
+            *this={};world=s.world;
+        }
+        last=s.now;
+        const unsigned g=c.gesture;
+        unsigned n=0;
+        auto parts=sections(c.body,n);
+        const bool changed=g!=step;
+        // Actions owned by the game stay live. The caption follows the
+        // actual target, drawer and held object, including a cancelled pick.
+        if(g==6 && n==2){
+            if(changed){aimSince=0;enter(E::inspectWish,s);}
+            step=g;
+            if(!s.wish)aimSince=0;
+            else if(!aimSince)aimSince=s.now;
+            if(aimSince && s.now-aimSince>=350)enter(E::none,s);
+            c.exercise=current;c.body=parts[current==E::inspectWish?0:1];
+            return;
+        }
+        if((g==8&&n==2)||(g==9&&n==3)||(g==11&&n==2)){
+            step=g;
+            unsigned part=g==11?unsigned(s.drawer):!s.holding?0u:g==9 && s.turned?2u:1u;
+            current=g==11?(s.drawer?E::readMood:E::openMood):
+                part==0?E::pickup:g==9&&part==1?E::rotate:E::place;
+            c.exercise=current;c.body=parts[part];
+            return;
+        }
+        if(changed){
+            const bool afterWish=step==7 && !lock.empty() && (g==0||g==17);
+            step=g;visited=false;enter(E::none,s);
+            if(afterWish && s.art && !s.pinned)enter(E::pin,s);
+            else {lock.clear();unlock.clear();}
+        }
+        // Stock advances the wish on hover. Save its independent window
+        // instructions for the following visible card, across brief UI gaps.
+        if(g==7 && (n==3||n==2)){
+            lock=parts[1];unlock=parts[2];c.body=parts[0];return;
+        }
+        const bool pinning=current==E::pin||current==E::unpin;
+        const bool zoom=g==5 && n==3;
+        const bool pair=(g==16||g==17)&&(n==3||(g==16&&n==2));
+        const bool simple=((g==14||g==23)&&n==2)||(g==23&&n==3);
+        const bool needs=g==15&&(n==2||n==4||n==5||n==6);
+        if(!pinning && !zoom && !pair && !simple && !needs){
+            enter(E::none,s);return;
+        }
+        if(changed && !pinning){
+            if(zoom)enter(s.atLimit?E::zoomIn:E::zoomOut,s);
+            if(g==23 && s.stick && s.controller)enter(E::hideTags,s);
+            if(g==15 && s.canBrowse && s.stick && s.controller)enter(E::findNeeds,s);
+            if(s.art && g==16 && !s.detached)enter(E::detach,s);
+            if(s.art && g==17 && c.left_profile<4)enter(E::stretch,s);
+            if(s.art && g==14)enter(E::moveWindow,s);
+        }
+        // An unavailable controller, a missing notification or an already
+        // pinned panel must never make the player's tutorial impossible.
+        if(current==E::zoomOut && s.atLimit)enter(E::zoomIn,s);
+        if(optional(current)&&!s.art)enter(E::none,s);
+        if(drawn && canSkip && s.skip!=skip){
+            const auto follow=current==E::stretch?E::bend:E::none;
+            enter(follow,s);
+        }else if(drawn){
+            switch(current){
+            case E::hideTags:case E::showTags:
+                if(s.tags!=tags)enter(current==E::hideTags?E::showTags:E::none,s);
+                break;
+            case E::pin:
+                if(s.message && s.pinned)enter(unlock.empty()?E::none:E::unpin,s);
+                break;
+            case E::unpin:
+                if(s.message && !s.pinned)enter(E::none,s);
+                break;
+            case E::detach:
+                if(s.wrist && s.detached)enter(n==3?E::dock:E::none,s);
+                break;
+            case E::dock:
+                if(s.wrist && !s.detached)enter(E::none,s);
+                break;
+            case E::stretch:case E::bend:case E::moveWindow:{
+                if(!s.catalog||!s.moving || (current!=E::moveWindow&&!s.paired)){
+                    grabbed=false;break;
+                }
+                if(!grabbed){
+                    grabbed=true;x=s.x;y=s.y;z=s.z;
+                    initial=current==E::stretch?s.scale:s.curve;
+                }
+                if(current==E::stretch && s.scale>initial*1.04f)enter(E::bend,s);
+                else if(current==E::bend && std::abs(s.curve-initial)>.06f)enter(E::none,s);
+                else if(current==E::moveWindow){
+                    float dx=s.x-x,dy=s.y-y,dz=s.z-z;
+                    if(dx*dx+dy*dy+dz*dz>.04f*.04f)enter(E::none,s);
+                }
+                break;
+            }
+            case E::findNeeds:case E::chooseNeeds:case E::openNeeds:
+                if(s.detail){
+                    visited=s.needsSelected;
+                    enter(n>=4?E::closeNeeds:E::none,s);
+                }
+                else if(n>=4){
+                    auto want=s.categories ? (s.needsSelected?E::openNeeds:
+                        n>=5?E::chooseNeeds:E::findNeeds) : E::findNeeds;
+                    if(want!=current)enter(want,s);
+                }
+                break;
+            case E::closeNeeds:
+                if(!s.detail && (!s.categories||!visited))
+                    enter(visited?E::none:E::findNeeds,s);
+                break;
+            default:break;
+            }
+        }
+        if(!s.art && (!s.controller || !s.stick || (g==15&&!s.canBrowse)) && !optional(current) && current!=E::zoomIn && current!=E::zoomOut)
+            enter(E::none,s);
+        if(current==E::none){
+            if(g==17||g==16||g==14)c.body=parts[0];
+            else if(g==15 && n==6)c.body=parts[s.pie?5:4];
+            else if(g==15||g==23)c.body=parts[n-1];
+            return;
+        }
+        c.exercise=current;
+        switch(current){
+        case E::zoomOut:c.title=parts[0];c.body=parts[1];break;
+        case E::zoomIn:c.body=parts[2];break;
+        case E::pin:case E::unpin:
+            c.gesture=7;c.body=current==E::pin?lock:unlock;break;
+        case E::showTags:c.body=parts[n==3?1:0];break;
+        case E::hideTags:case E::findNeeds:c.body=parts[0];break;
+        case E::openNeeds:c.body=parts[n>=5?2:1];break;
+        case E::closeNeeds:c.body=parts[n>=5?3:2];break;
+        case E::dock:case E::bend:c.body=parts[2];break;
+        default:c.body=parts[1];break;
+        }
+        // On the second zoom page the stock control owns progression again.
+        if(current==E::zoomIn)return;
+        canSkip=optional(current)||
+            ((g==23||g==15)&&(!s.stick||(g==15&&!s.canBrowse)));
+        c.next=canSkip && s.art;
+        c.next_state=0;
+    }
+};
+
 // Bind the Simoleon sign to its amount in either local ordering.
 // The localized game string and the texture cache key stay unchanged.
 inline std::wstring lesson_display_text(std::wstring text){

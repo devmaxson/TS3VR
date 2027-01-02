@@ -37,7 +37,7 @@ struct StockLesson {
 StockLesson stock_lesson(int motion,int& step);
 bool stock_entry_labels(uint32_t& title,uint32_t& body);
 uint32_t stock_cas_colour_dialog();
-size_t stock_editor_ui_windows(bool cas, StockEditorPane pane, uint32_t* handles, size_t capacity);
+size_t stock_editor_ui_windows(bool cas, StockEditorPane pane, uint32_t* handles, size_t capacity, uint32_t& family_page);
 bool stock_cas_relationship_windows(uint32_t& family_tree, uint32_t& choice);
 uint32_t stock_cas_species();
 struct StockBrowserWindows { uint32_t dialog=0, frame=0, content=0; };
@@ -47,6 +47,7 @@ uint32_t stock_town_placement_window();
 bool stock_loading_search_status(uint32_t& holder, uint32_t& points);
 size_t stock_wait_ui_windows(uint32_t* handles, size_t capacity, bool& full_loading);
 bool stock_notification_open();
+bool stock_notification_map_hint();
 uint32_t stock_notification_background_window();
 struct StockNotificationPageSnapshot {int count=0,index=0,height=0,max_height=0,top=0,bottom=0,max_bottom=0,error=0;uint32_t window=0;};
 bool stock_notification_page_snapshot(StockNotificationPageSnapshot& out);
@@ -67,7 +68,7 @@ struct StockLotContext {uint64_t active=0,focus=0,selected_current=0,selected_ho
 bool stock_lot_context_snapshot(StockLotContext& context);
 // Observe the original presentation owner. No Stock state is changed.
 enum class StockWorldPresentation { Unknown, Frontend, TownEditor, CreateASim, InWorld, PlayFlow };
-StockWorldPresentation stock_world_presentation(bool* town_lot=nullptr);
+StockWorldPresentation stock_world_presentation(bool* town_lot=nullptr,bool* build_buy=nullptr);
 // The native PlayFlow model sets mIsInitialized immediately before selecting MapView.
 struct StockEntryCameraState { uintptr_t model=0; bool initialized=false; };
 StockEntryCameraState stock_entry_camera_state();

@@ -24,7 +24,39 @@ constexpr float god_scale_near=1.f,god_scale_far=60.f;
 constexpr float god_universal_ray_meters=(160.f+80.f)*.5f/60.f;
 inline float god_ray_reach(float,float){return god_universal_ray_meters;}
 inline std::atomic<float> god_world_ray_meters{god_universal_ray_meters};
+// Leave ordinary Live Mode, panels and direct pickup on the calibrated
+// ray. The native seating lesson still targets the couch just placed.
+inline std::atomic<bool> god_seating_lesson{false};
+inline std::atomic<bool> god_build_buy{false},god_overview{false};
+inline bool furniture_ray_active(){return god_build_buy.load()||god_seating_lesson.load();}
+inline bool overview_at_scale(bool active,float scale){
+    // Separate thresholds keep small two-hand tracking fluctuations at
+    // the end stop from reopening a manually hidden set of tags.
+    return scale>=god_scale_far*(active?.94f:.999f);
+}
+inline float selected_tag_opacity(float distance){
+    const float t=std::clamp((distance-9.f)/6.f,0.f,1.f);
+    return t*t*(3-2*t);
+}
 inline float god_current_ray_reach(){return god_universal_ray_meters;}
+// During PlayFlow the player starts well above the town. Allow only an
+// actual map pin intersection beyond normal reach. Do not extend world
+// picks, other panels or the idle beam across the whole town.
+inline bool god_surface_in_reach(float distance,bool pin,bool entry){
+    return distance>0.f && std::isfinite(distance) && (distance<=god_current_ray_reach() || (pin && entry));
+}
+inline float god_marker_reach(float reach,float contact,bool entry_pin){
+    if(!(contact>0.f) || !std::isfinite(contact))return reach;
+    return entry_pin ? contact : std::min(reach,contact);
+}
+inline float god_tool_reach(bool tools,float units,float scale){
+    const float ratio=units*scale;
+    if(!tools||!std::isfinite(ratio)||ratio<=0)return god_universal_ray_meters;
+    // At room scale a floor can already be beyond arm reach. Cover a
+    // normal lot without extending a distant town-view pick even further.
+    return std::clamp(40.f/ratio,god_universal_ray_meters,40.f);
+}
+inline float god_world_reach(){return god_world_ray_meters.load(std::memory_order_relaxed);}
 inline float god_translation_scale(float scale){
     // A held world point follows the same metre-to-world transform as the
     // visible hand. Additional gain breaks that invariant at every scale.
@@ -65,6 +97,7 @@ struct GodNavigation {
     uint64_t scale_intent=0;
     std::array<bool,2> released{{false,false}},stick_released{{false,false}};
     UiVec start_point{},start_offset{},start_span{},filtered_point{};
+    UiVec entry_zoom_arm{};
     float start_yaw=0,start_scale=1;
     float span_heading=0;
     bool span_heading_valid=false;
@@ -123,6 +156,7 @@ inline bool god_navigation_release_observed(const GodNavigation& n,const OpenXRC
     return true;
 }
 bool controller_god_reservation_for_sample(const OpenXRControllerSnapshot& sample);
+bool god_project_pick(UiVec world,uint64_t generation,UiVec& point);
 inline float god_deadzone(float value){return std::abs(value)<.20f?0:std::copysign((std::abs(value)-.20f)/.80f,value);}
 inline UiVec god_rotate(float yaw,UiVec v){return ui_rotate(ui_euler(0,yaw,0),v);}
 inline void god_recenter_in_place(GodNavigation& nav,uint64_t generation){
@@ -182,8 +216,28 @@ inline float god_grip_twist(UiQuat start,UiQuat current){
     if(q.w*q.w+q.y*q.y<.01f)return 0;
     return 2*std::atan2(q.y,q.w)*57.2957795f;
 }
+// Render thread only. Choose a visible PlayFlow pin while the player
+// is looking into the town. The sample expires even if the UI disappears.
+struct EntryZoomTarget {
+    UiVec at{};
+    float score=.72f;
+    uint64_t generation{},sample_ms{},scene{};
+    bool valid{};
+    void consider(UiVec pin,UiVec head,UiVec gaze,bool hovered) {
+        const auto v=pin-head;
+        const float distance=ui_length(v);
+        if(!(v.y < -3.f && distance>3.f && std::isfinite(distance)))return;
+        const float alignment=ui_dot(v,gaze)/distance;
+        if(alignment<=.5f)return;
+        const float rank=hovered ? 2.f : alignment;
+        if(rank>score){at=pin;score=rank;valid=true;}
+    }
+    bool ready(uint64_t space,uint64_t presentation,uint64_t now) const {
+        return valid && generation==space && scene==presentation && now-sample_ms<150;
+    }
+};
 inline bool god_navigation_update(GodNavigation& n,const OpenXRControllerSnapshot& s,
-        const std::array<bool,2>& blocked,UiVec head,float head_yaw,float units,float dt){
+        const std::array<bool,2>& blocked,UiVec head,float head_yaw,float units,float dt,const UiVec* entry_target=nullptr){
     dt=std::clamp(dt,0.f,.05f);
     if(n.generation!=s.reference_space_generation){n.generation=s.reference_space_generation;n.continuous_turn=false;n.owner=n.second=n.pending=-1;n.scale_pivot_valid=false;n.released={false,false};n.stick_released={false,false};}
     const auto tracked=[&](unsigned h){const auto& p=s.hands[h].grip;return p.action_active&&p.position_tracked&&p.orientation_tracked;};
@@ -196,7 +250,7 @@ inline bool god_navigation_update(GodNavigation& n,const OpenXRControllerSnapsho
     if(blocked[0]||blocked[1]||!s.hands[0].stick_active||!tracked(0))n.velocity={};
     const auto before=n;
     const auto point=[&](unsigned h){return ui_pose(s.hands[h].grip).p;};
-    const auto rebase=[&](UiVec p){n.start_point=n.filtered_point=p;n.start_offset=n.offset;n.start_yaw=n.yaw;n.start_scale=n.scale;n.translation_assist={};};
+    const auto rebase=[&](UiVec p){n.start_point=n.filtered_point=p;n.start_offset=n.offset;n.start_yaw=n.yaw;n.start_scale=n.scale;n.translation_assist={};n.entry_zoom_arm={};};
     for(unsigned h=0;h<2;++h)if(!blocked[h]&&tracked(h)&&n.released[h]&&s.hands[h].grip_pressed){
         if(n.owner<0){n.owner=int(h);rebase(point(h));}
         else if(n.owner!=int(h)&&n.second<0&&n.pending<0){n.pending=int(h);n.pending_time=0;n.pending_span=point(h)-point(n.owner);}
@@ -215,6 +269,7 @@ inline bool god_navigation_update(GodNavigation& n,const OpenXRControllerSnapsho
             // An overlapping hand-over-hand transfer is not itself a scale gesture.
             if(n.pending_time>=.16f){
                 n.second=n.pending;n.pending=-1;n.start_span=span;rebase((point(n.owner)+point(n.second))*.5f);++n.scale_intent;
+                if(entry_target)n.entry_zoom_arm=*entry_target-n.start_point;
                 n.span_heading=std::atan2(span.x,span.z);n.span_heading_valid=std::hypot(span.x,span.z)>.08f;
             }
         }
@@ -229,7 +284,12 @@ inline bool god_navigation_update(GodNavigation& n,const OpenXRControllerSnapsho
         float wanted_yaw=n.yaw,wanted_scale=n.scale;
         if(n.second>=0){const auto span=point(n.second)-current;current=(current+point(n.second))*.5f;
             const float initial=ui_length(n.start_span),length=ui_length(span);
-            if(initial>.10f&&length>.06f){wanted_scale=god_fraction_scale(god_physical_scale_fraction(god_scale_fraction(n.start_scale),initial-length));
+            // Keep a small dead zone for overlapping controllers, but allow
+            // the same grab to zoom as soon as the hands spread apart.
+            const bool narrow=initial<=.10f;
+            if((!narrow && length>.06f) || (narrow && (length>.10f || n.scale!=n.start_scale))){
+                const float delta=narrow ? .10f-std::max(.10f,length) : initial-length;
+                wanted_scale=god_fraction_scale(god_physical_scale_fraction(god_scale_fraction(n.start_scale),delta));
                 ++n.scale_intent; // A confirmed two-hand grab can scale immediately, including at limits.
                 n.scale_pivot=current;n.scale_pivot_valid=true;
             }
@@ -252,6 +312,14 @@ inline bool god_navigation_update(GodNavigation& n,const OpenXRControllerSnapsho
             n.yaw=wanted_yaw;
             if(n.second>=0)n.scale=wanted_scale;
             n.offset=pivot-god_rotate(n.yaw,current)*(units*n.scale);
+            // At the end of a high flyover the hands can be hundreds of
+            // game units above town. Zoom towards the pin acquired once
+            // at grip confirmation, without steering subsequent turns.
+            // Never push the camera farther up after the entry scale.
+            if(n.second>=0){
+                const float travel=n.start_scale-std::min(n.scale,std::max(n.start_scale,32.f));
+                n.offset=n.offset+god_rotate(n.start_yaw,n.entry_zoom_arm)*(units*travel);
+            }
         }
     }else if(!blocked[0]&&!blocked[1]){
         const auto& l=s.hands[0];

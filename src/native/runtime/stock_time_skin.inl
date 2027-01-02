@@ -76,7 +76,15 @@ struct StockTimeSkin {
         if(!linear || linear->LockBits(&all,ImageLockModeRead | ImageLockModeWrite,PixelFormat32bppARGB,&bits)!=Ok)return;
         for(int y=0;y<all.Height;++y) {
             auto* p=static_cast<BYTE*>(bits.Scan0)+y*bits.Stride;
-            for(int x=0;x<all.Width;++x,p+=4)for(unsigned ch=0;ch<3;++ch)p[ch]=stock_time_linear(p[ch]);
+            for(int x=0;x<all.Width;++x,p+=4) {
+                // Both readouts have a baked bevel. Reduce just the dark
+                // inner gradient on funds, preserving the frame and lettering.
+                if(matched_readouts && x>=406 && x<794 && y>=742 && y<764 && p[3]==255){
+                    const float weight=.42f*std::clamp(float(std::min(x-406,793-x))/6.f,0.f,1.f);
+                    for(unsigned ch=0;ch<3;++ch)p[ch]=BYTE(std::lround(p[ch]+(255-p[ch])*weight));
+                }
+                for(unsigned ch=0;ch<3;++ch)p[ch]=stock_time_linear(p[ch]);
+            }
         }
         if(linear->UnlockBits(&bits)!=Ok)return;
         atlas=std::move(linear);

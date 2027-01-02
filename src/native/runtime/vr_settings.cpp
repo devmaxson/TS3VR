@@ -30,8 +30,8 @@ std::mutex settings_mutex;
 Options factory{}, current{};
 std::atomic<bool> pending{false};
 std::atomic<unsigned> direct_grabs{GrabAll};
-std::atomic<bool> marker_pulse_enabled{true},pie_at_target{false},pie_stick{false};
-std::atomic<int> pie_size_percent{92};
+std::atomic<bool> marker_pulse_enabled{true},pie_at_target{true},pie_stick{true};
+std::atomic<int> pie_size_percent{85};
 bool recenter_pending = false;
 bool* mirror_target = nullptr;
 float* scale_target = nullptr;
@@ -126,8 +126,8 @@ void vr_settings_load(bool& mirrored,float& scale) {
             DWORD(std::size(mask)),file.c_str()) == 1 && valid_direct_grabs(mask[0]-L'0'))
         current.direct_grabs = mask[0]-L'0';
     current.marker_pulse = read(L"Interface",L"SpecialMarkerPulse",factory.marker_pulse)==0?0:1;
-    current.pie_stick=read(L"Interface",L"PieStick",0)==1?1:0;
-    current.pie_anchor=read(L"Interface",L"PieAnchor",0)==1?1:0;
+    current.pie_stick=read(L"Interface",L"PieStick",factory.pie_stick)==1?1:0;
+    current.pie_anchor=read(L"Interface",L"PieAnchor",factory.pie_anchor)==1?1:0;
     const int tilt=read(L"Interface",L"WristAngle",0);
     if(valid_wrist_angle(tilt))current.wrist_angle=tilt;
     const int pie=read(L"Interface",L"PieSizePercent",factory.pie_size);
