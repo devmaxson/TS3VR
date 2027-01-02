@@ -28,7 +28,7 @@ namespace TS3VR.Options
         public static int Mirrored, Scale, Turn, Eye, ActiveEye, Recenter, Smooth, Rate, MarkerPulse;
         public static int DefaultMirrored, DefaultScale, DefaultTurn, DefaultEye, DefaultSmooth, DefaultRate, DefaultMarkerPulse;
         public static int DirectGrabs=7, DefaultDirectGrabs=7;
-        public static int PieAnchor, DefaultPieAnchor, PieSize=92, DefaultPieSize=92, PieStick, DefaultPieStick;
+        public static int PieAnchor=1, DefaultPieAnchor=1, PieSize=85, DefaultPieSize=85, PieStick=1, DefaultPieStick=1;
         public static int WristAngle, DefaultWristAngle;
         internal static Settings Read(bool factory)
         {
