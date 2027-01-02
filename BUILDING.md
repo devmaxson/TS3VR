@@ -32,6 +32,6 @@ pwsh -NoProfile -File tools/Build-TS3VRManaged.ps1 -PlayerBuild -GameDirectory "
 python -B tools/setup/Build.py "$root" "$out" "$deps"
 ```
 
-The installer is written to `out/TS3VR-Setup.exe`. The intermediate package contains a locally derived layout. The packer removes it and packages a recipe so each player's installer reconstructs it from their own game.
+The installer is written to `out/TS3VR-Setup.exe`. The release download is named `TS3VR-0.9.1-Setup.exe`. The intermediate package contains a locally derived layout. The packer removes it and packages a recipe so each player's installer reconstructs it from their own game.
 
 Do not upload build directories, unpacked resources, game files or installed copies. Before distributing a build, check the exact dependencies, review the [notices](THIRD-PARTY-NOTICES.md), inspect the embedded resources and test installation and removal on a separate fixture. Timestamps, toolchain revisions and archive metadata may change binary hashes.

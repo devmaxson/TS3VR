@@ -26,3 +26,13 @@
 *.key
 *.pem
 .env*
+bin/
+obj/
+*.user
+*.tmp
+*.pfx
+*.local
+*.sav
+*.tgz
+*.whl
+TS3VR-Support.txt
