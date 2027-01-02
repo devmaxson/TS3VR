@@ -18,7 +18,7 @@ public sealed partial class Engine {
         @"TS3VR \d+(?:\.\d+){1,3} win32 startup-v3|"+
         @"game=TS3W?\.exe|win32-[0-9.]{3,24}|mode=(?:windows-d3d9|vr-factory)|"+
         @"present=(?:dxgi\.dll|dinput8\.dll|winmm\.dll|version\.dll|ddraw\.dll|TS3Patch\.asi)|"+
-        @"(?:logical-processors|ram-gib|adapter-vendor|adapter-device|eye-width|eye-height|xr-result|xr-begin|xr-system-error|controller-spaces|load-error|dxvk-load-error|startup-product-mask|d3d9-create-device|present-error|hand-material-error|xr-(?:begin|end|wait)-error)=-?\d{1,12}|"+
+        @"(?:logical-processors|ram-gib|adapter-vendor|adapter-device|eye-width|eye-height|xr-result|xr-begin|xr-system-error|xr-attach-stage|controller-spaces|load-error|dxvk-load-error|startup-product-mask|d3d9-create-device|present-error|hand-material-error|xr-(?:begin|end|wait)-error)=-?\d{1,12}|"+
         @"(?:runtime-v2|first-world-stereo|module-detached|worldinfo-activated|worldinfo-not-ready|no-headset|unknown-executable|vr-off-or-no-config|invalid-profile|runtime-not-loaded-or-incompatible|runtime-manifest-unavailable|runtime-init-busy|runtime-profile-mismatch|vr-init-failed|startup-exception|build-check-failed|unreadable-executable|(?:scripts|gameplay|simcore)-unverified|controller-actions-failed|controller-input-off|vulkan-negotiation-failed|d3d9-attach-failed|dxvk-factory-unavailable|missing-(?:control-atlas|hand-mesh|runtime|dxvk|xr-loader|xr-relay)|xr-(?:graphics-attached|graphics-attach-failed|loader-unavailable|instance-unavailable|vulkan-unavailable|session-created|session-resources-failed))|"+
         @"ui=(?:entry-panels|entry-map|entry-fallback|studio-aim|studio-style|lesson|lesson-exit|lesson-catalog|lesson-motion)|"+
         @"world-pipeline traversal=[01] lod=[01] cutaway=[01] visibility=[01] admission=[01]|"+
@@ -32,8 +32,12 @@ public sealed partial class Engine {
             Regex.IsMatch(line,@"^\[game [0-9.]{3,18} win32\]\z")||
             (line.Length<=235 && allowed.IsMatch(line));
     }
-    static string ReadReport(string root){
-        string path=ReportFile(root);
+    static readonly string[] LogNames={"TS3VR-Latest.log","TS3VR-Previous.log","TS3VR-Support.txt"};
+    const string Session="TS3VR Session v1\r\n";
+    static string ReadReport(string root){return ReadLog(root,2);}
+    static string LogFile(string root,int index){return Path.Combine(root,"Logs",LogNames[index]);}
+    static string ReadLog(string root,int index){
+        string path=LogFile(root,index);
         Guard(path);
         if(!File.Exists(path))return "";
         using(var file=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite)){
@@ -41,13 +45,23 @@ public sealed partial class Engine {
             byte[] b=new byte[(int)file.Length];
             if(file.Read(b,0,b.Length)!=b.Length)return null;
             string text=Encoding.ASCII.GetString(b);
-            if(!text.StartsWith(Signature,StringComparison.Ordinal)||!text.EndsWith("\r\n",StringComparison.Ordinal))return null;
-            foreach(string line in text.Substring(Signature.Length).Split(new[]{"\r\n"},StringSplitOptions.RemoveEmptyEntries))
+            string header=index<2?Session:Signature;
+            if(!text.StartsWith(header,StringComparison.Ordinal)||!text.EndsWith("\r\n",StringComparison.Ordinal))return null;
+            string[] lines=text.Substring(header.Length).Split(new[]{"\r\n"},StringSplitOptions.RemoveEmptyEntries);
+            if(index<2 && (lines.Length==0 || !Regex.IsMatch(lines[0],@"^\[game [0-9.]{3,18} win32\]\z")))return null;
+            for(int i=0;i<lines.Length;i++){
+                string line=lines[i];
+                if(index<2 && i>0){
+                    if(line=="[continued]" || (line=="module-detached" && i==lines.Length-1))continue;
+                    if(!line.StartsWith("+",StringComparison.Ordinal) || line.Contains(" lang="))return null;
+                    if(Regex.IsMatch(line,@"^\+[0-9]{1,12}ms grip one=[01] two=[01] blocked=[01] moved=[01] zoom=[01] pin=[01]\z"))continue;
+                }
                 if(!KnownLine(line))return null;
+            }
             return text;
         }
     }
-    // Same location, header and ceiling as the game's independent native writer.
+    // Combined report for setup diagnostics and compatibility with earlier releases.
     // Include only fixed steps, environment classes and numeric errors. No exception messages.
     static void AddSetupEvent(string root,string line){
         string path=ReportFile(root);
@@ -80,45 +94,92 @@ public sealed partial class Engine {
     internal static void Support(Window owner){
         ShowReport(owner,Local);
     }
+    internal static bool MissingBridge(string report){
+        if(String.IsNullOrEmpty(report))return false;
+        int pos=report.LastIndexOf("[game ",StringComparison.Ordinal);
+        if(pos<0)return false;
+        string last=report.Substring(pos);
+        return last.Contains("ms worldinfo-not-ready") && !last.Contains("ms worldinfo-activated") &&
+            (last.Contains("ms first-world-stereo") || last.Contains("ms scene=playflow") || last.Contains("ms scene=live"));
+    }
     static void ShowReport(Window owner,string root){
-        string report=ReadReport(root);
-        bool hasReport=!String.IsNullOrEmpty(report);
-        string info=report==null?Ui.L("The report contains unexpected data. Please do not share it.",
-            "Der Bericht enthält unerwartete Daten. Bitte gib ihn nicht weiter."):
-            hasReport?Ui.L("TS3VR saves this file on your PC. Nothing is sent automatically. Review the report before sharing it with support.",
-                "TS3VR speichert diese Datei auf deinem PC. Es wird nichts automatisch gesendet. Prüfe den Bericht, bevor du ihn weitergibst."):
-            File.Exists(Path.Combine(root,"NoLocalLogs"))?Ui.L("Local logging was disabled in a previous version.",
-                "Die Protokollierung wurde in einer früheren Version deaktiviert."):
-            Ui.L("No report yet. TS3VR creates it automatically during installation or when you start the game.",
-                "Es liegt noch kein Bericht vor. TS3VR legt ihn bei der Installation oder beim Spielstart automatisch an.");
         var panel=new DockPanel{Margin=new Thickness(20,18,20,16)};
-        var dlg=new Window{Owner=owner,Title=Ui.L("TS3VR – Support report","TS3VR – Fehlerbericht"),Width=694,Height=hasReport?475:214,
-            MinHeight=200,MinWidth=500,Background=new SolidColorBrush(Color.FromRgb(207,239,255)),
+        var dlg=new Window{Owner=owner,Title="TS3VR Logs",Width=694,Height=510,
+            MinHeight=330,MinWidth=552,Background=new SolidColorBrush(Color.FromRgb(207,239,255)),
             WindowStartupLocation=WindowStartupLocation.CenterOwner,Content=panel,
             FontFamily=new FontFamily("Trebuchet MS"),FontSize=15,Foreground=new SolidColorBrush(Color.FromRgb(16,54,112))};
-        var note=new TextBlock{TextWrapping=TextWrapping.Wrap,Text=info,Margin=new Thickness(0,0,0,12)};
+        var pick=new ComboBox{Margin=new Thickness(0,0,0,10),MinHeight=28};
+        string[] labels={Ui.L("Latest game","Letzte Sitzung"),Ui.L("Previous game","Vorletzte Sitzung"),Ui.L("Setup and history","Setup und Verlauf")};
+        var indexes=new List<int>();
+        for(int i=0;i<LogNames.Length;i++){
+            if(!File.Exists(LogFile(root,i)))continue;
+            indexes.Add(i);pick.Items.Add(labels[i]+"    "+LogNames[i]);
+        }
+        DockPanel.SetDock(pick,Dock.Top);panel.Children.Add(pick);
+        var note=new TextBlock{TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,12)};
         DockPanel.SetDock(note,Dock.Top);panel.Children.Add(note);
         var buttons=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,12,0,0)};
         DockPanel.SetDock(buttons,Dock.Bottom);panel.Children.Add(buttons);
-        var close=new Button{Content=Ui.L("Close","Schließen"),IsCancel=true,MinWidth=105,Height=32};
-        buttons.Children.Add(close);
-        if(hasReport){
-            var show=new Button{Content=Ui.L("Show file in folder","Datei im Ordner zeigen"),MinWidth=196,Height=32,IsDefault=true,Margin=new Thickness(10,0,0,0)};
-            show.Click+=(s,e)=>{
-                try {
-                    if(String.IsNullOrEmpty(ReadReport(root)))throw new IOException();
-                    string explorer=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe");
-                    Process.Start(new ProcessStartInfo(explorer,"/select,\""+ReportFile(root)+"\""){UseShellExecute=false});
-                }catch{MessageBox.Show(dlg,Ui.L("Could not open the report folder.","Der Ordner lässt sich nicht öffnen."),dlg.Title);}
-            };
-            buttons.Children.Add(show);
-        }
-        var box=new TextBox{Text=report??"",IsReadOnly=true,FontFamily=new FontFamily("Consolas"),FontSize=13,
+        var close=new Button{Content=Ui.L("Close","Schließen"),IsCancel=true,MinWidth=102,Height=32};
+        var show=new Button{Content=Ui.L("Show file in folder","Datei im Ordner zeigen"),MinWidth=186,Height=32,Margin=new Thickness(10,0,0,0)};
+        var copy=new Button{Content=Ui.L("Copy file","Datei kopieren"),MinWidth=145,Height=32,Margin=new Thickness(10,0,0,0)};
+        buttons.Children.Add(close);buttons.Children.Add(show);buttons.Children.Add(copy);
+        var box=new TextBox{IsReadOnly=true,FontFamily=new FontFamily("Consolas"),FontSize=13,
             Foreground=dlg.Foreground,Background=new SolidColorBrush(Color.FromRgb(245,252,255)),
-            Visibility=hasReport?Visibility.Visible:Visibility.Collapsed,
             Padding=new Thickness(9),TextWrapping=TextWrapping.Wrap,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
-        box.Loaded+=(s,e)=>box.ScrollToEnd();
         panel.Children.Add(box);
+        Action refresh=()=>{
+            int index=pick.SelectedIndex<0?-1:indexes[pick.SelectedIndex];
+            string report=null;
+            try{report=index<0?"":ReadLog(root,index);}catch{}
+            bool ok=!String.IsNullOrEmpty(report);
+            string info=report==null?Ui.L("This file contains unexpected data or cannot be read. Please don't share it.",
+                "Diese Datei enthält unerwartete Daten oder lässt sich nicht lesen. Bitte gib sie nicht weiter."):
+                !ok?File.Exists(Path.Combine(root,"NoLocalLogs"))?Ui.L("Local logging was disabled in a previous version.",
+                    "Die Protokollierung wurde in einer früheren Version deaktiviert."):
+                    Ui.L("No log yet. You can still report a bug. If setup failed, include the error message.",
+                         "Es gibt noch kein Protokoll. Du kannst einen Fehler auch ohne Datei melden. Bei Installationsproblemen genügt die Fehlermeldung."):
+                index==2?Ui.L("This file includes setup and game history. For setup problems the error message is usually enough. Only share this file privately.",
+                    "Diese Datei enthält den Setup- und Spielverlauf. Bei Problemen mit dem Setup genügt meist die Fehlermeldung. Gib diese Datei nur privat weiter."):
+                Ui.L("One log is enough. If you restarted the game once after the problem, choose Previous game. Check for personal details before sharing. Nothing is sent automatically.",
+                    "Eine Datei genügt. Hast du das Spiel nach dem Problem einmal neu gestartet, wähle „Vorletzte Sitzung“. Prüfe die Datei vor der Weitergabe auf persönliche Daten. Es wird nichts automatisch gesendet.");
+            if(MissingBridge(report))
+                info+="\n"+Ui.L("The VR controls package did not respond. If you changed the game language, select its data folder in setup and choose Repair or Update.",
+                    "Das VR-Paket hat nicht geantwortet. Falls du die Spielsprache geändert hast, wähle im Setup den neuen Sims-Ordner und dann Reparieren oder Aktualisieren.");
+            note.Text=info;
+            show.IsEnabled=copy.IsEnabled=ok;
+            copy.Content=Ui.L("Copy file","Datei kopieren");
+            box.Text=report??"";box.ScrollToEnd();
+        };
+        pick.SelectionChanged+=(sender,e)=>refresh();
+        if(indexes.Count==0){
+            pick.Visibility=show.Visibility=copy.Visibility=box.Visibility=Visibility.Collapsed;
+            dlg.Height=240;dlg.MinHeight=218;refresh();
+        }else pick.SelectedIndex=0;
+        Func<string> verified=()=>{
+            int index=indexes[pick.SelectedIndex];
+            string fresh=ReadLog(root,index);
+            if(String.IsNullOrEmpty(fresh)||fresh!=box.Text){
+                refresh();
+                throw new IOException();
+            }
+            return LogFile(root,index);
+        };
+        show.Click+=(s,e)=>{
+            try{
+                string explorer=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe");
+                Process.Start(new ProcessStartInfo(explorer,"/select,\""+verified()+"\""){UseShellExecute=false});
+            }catch{MessageBox.Show(dlg,Ui.L("Close the game and check the log again.","Schließe das Spiel und prüfe das Protokoll erneut."),dlg.Title);}
+        };
+        copy.Click+=(s,e)=>{
+            try{
+                var files=new System.Collections.Specialized.StringCollection();
+                files.Add(verified());
+                Clipboard.SetFileDropList(files);
+                copy.Content=Ui.L("File copied","Datei kopiert");
+            }catch{MessageBox.Show(dlg,Ui.L("Close the game and try again, or use Show file in folder.",
+                "Schließe das Spiel und versuche es erneut oder wähle „Datei im Ordner zeigen“."),dlg.Title);}
+        };
         dlg.ShowDialog();
     }
 }

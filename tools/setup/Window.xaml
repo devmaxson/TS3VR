@@ -236,9 +236,10 @@
   <Border BorderThickness="0,2,0,0" BorderBrush="#A1F4FFFF">
    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#9DC8EA"/><GradientStop Color="#B4DDF6" Offset=".08"/><GradientStop Color="#91C3E8" Offset=".95"/><GradientStop Color="#739BCF" Offset="1"/></LinearGradientBrush></Border.Background>
    <Grid Margin="40,0,40,2">
-    <TextBlock Name="Version" Text="TS3VR   ·   0.9.0" FontSize="14" Foreground="#244879" VerticalAlignment="Center"/>
-    <Button Name="Support" HorizontalAlignment="Left" Margin="167,0,0,0" Width="119" Height="29" FontSize="14" Style="{x:Null}" Background="Transparent" BorderThickness="0" Foreground="#194A86"/>
-    <Button Name="Notices" HorizontalAlignment="Left" Margin="289,0,0,0" Width="108" Height="29" FontSize="14" Style="{x:Null}" Background="Transparent" BorderThickness="0" Foreground="#194A86"/>
+    <TextBlock Name="Version" Text="TS3VR   ·   0.9.1" FontSize="14" Foreground="#244879" VerticalAlignment="Center"/>
+    <Button Name="ReportBug" HorizontalAlignment="Left" Margin="156,0,0,0" Width="104" Height="29" FontSize="14" Style="{x:Null}" Background="Transparent" BorderThickness="0" Foreground="#194A86"/>
+    <Button Name="Support" HorizontalAlignment="Left" Margin="260,0,0,0" Width="48" Height="29" FontSize="14" Style="{x:Null}" Background="Transparent" BorderThickness="0" Foreground="#194A86"/>
+    <Button Name="Notices" HorizontalAlignment="Left" Margin="308,0,0,0" Width="92" Height="29" FontSize="14" Style="{x:Null}" Background="Transparent" BorderThickness="0" Foreground="#194A86"/>
     <Button Name="Remove" HorizontalAlignment="Left" Height="36" Width="154" Tag="Remove" Visibility="Collapsed"/>
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
      <Button Name="Cancel" Height="37" Width="132"/>

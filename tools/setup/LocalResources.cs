@@ -141,19 +141,19 @@ public sealed partial class Engine {
             }
             var detail=ex==null?"":" hr="+ex.HResult.ToString("X8");
             string msg=DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ",CultureInfo.InvariantCulture)+
-                " setup=0.9.0 lang="+Ui.L("en","de")+" "+code+detail+"\r\n";
+                " setup=0.9.1 lang="+Ui.L("en","de")+" "+code+detail+"\r\n";
             if(code.EndsWith("-start",StringComparison.Ordinal)||code.StartsWith("preflight-",StringComparison.Ordinal)) {
                 string xr="unknown",version="unknown";
                 try{
                     var json=Environment.GetEnvironmentVariable("XR_RUNTIME_JSON");
                     if(string.IsNullOrWhiteSpace(json))json=Reg(Microsoft.Win32.RegistryHive.LocalMachine,Microsoft.Win32.RegistryView.Registry32,@"SOFTWARE\Khronos\OpenXR\1","ActiveRuntime");
                     xr=File.Exists(json)?"present":"missing";
-                    var info=FileVersionInfo.GetVersionInfo(Path.Combine(Bin,Bundle.Game[0]));
+                    var info=FileVersionInfo.GetVersionInfo(Path.Combine(Bin,verifiedExecutable??"TS3W.exe"));
                     version=info.FileMajorPart+"."+info.FileMinorPart+"."+info.FileBuildPart+"."+info.FilePrivatePart;
                 }catch{}
-                try{AddSetupEvent(local,"setup=0.9.0 lang="+Ui.L("en","de")+" host windows="+(Environment.Is64BitOperatingSystem?"64":"32")+" xr-x86="+xr+" version="+version);}catch{}
+                try{AddSetupEvent(local,"setup=0.9.1 lang="+Ui.L("en","de")+" host windows="+(Environment.Is64BitOperatingSystem?"64":"32")+" xr-x86="+xr+" version="+version);}catch{}
             }
-            try{AddSetupEvent(local,"setup=0.9.0 lang="+Ui.L("en","de")+" "+code+detail);}catch{}
+            try{AddSetupEvent(local,"setup=0.9.1 lang="+Ui.L("en","de")+" "+code+detail);}catch{}
             File.AppendAllText(file,msg,Utf8);
         }catch{}
     }

@@ -17,15 +17,19 @@ using System.Windows.Threading;
 using Forms=System.Windows.Forms;
 [assembly:AssemblyTitle("The Sims 3 VR – Setup")]
 [assembly:AssemblyProduct("TS3VR")]
-[assembly:AssemblyVersion("0.9.0.0")]
-[assembly:AssemblyFileVersion("0.9.0.0")]
-[assembly:AssemblyInformationalVersion("0.9.0")]
+[assembly:AssemblyVersion("0.9.1.0")]
+[assembly:AssemblyFileVersion("0.9.1.0")]
+[assembly:AssemblyInformationalVersion("0.9.1")]
 namespace TS3VR {
 public sealed class Setup : Window {
     readonly Grid screen;
-    string folder="",profile="";
+    string folder="",profile="",installedProfile;
     Engine engine;
+    const string IssuesUrl="https://github.com/devmaxson/TS3VR/issues";
     bool removing,done,working,usingManualCopy,securityRequested;
+    void SetFooterEnabled(bool enabled){
+        foreach(var name in new[]{"ReportBug","Support","Notices"})Get<Button>(name).IsEnabled=enabled;
+    }
     Button go,cancel,browse,remove,pick;
     T Get<T>(string name) where T:FrameworkElement {return (T)screen.FindName(name);}
     void Label(string k,string value) {Get<TextBlock>(k).Text=value;}
@@ -115,16 +119,25 @@ public sealed class Setup : Window {
         go=Get<Button>("Go");cancel=Get<Button>("Cancel");browse=Get<Button>("Browse");
         remove=Get<Button>("Remove");pick=Get<Button>("PickProfile");
         var terms=Get<Button>("Notices");
-        terms.Content=Ui.L("Terms & privacy","Info & Rechte");
+        terms.Content=Ui.L("Notices","Hinweise");
         terms.ToolTip=Ui.L("Use, privacy and third-party licenses","Nutzung, Datenschutz und Lizenzen");
         terms.Click+=(s,e)=>{if(!working)try{ShowNotices(this);}catch{MessageBox.Show(this,Ui.L("Could not display the notices.","Hinweise konnten nicht geöffnet werden."),Title);}};
         var support=Get<Button>("Support");
-        support.Content=Ui.L("View report","Bericht ansehen");
+        var reportBug=Get<Button>("ReportBug");
+        reportBug.Content=Ui.L("Report a bug","Fehler melden");
+        reportBug.ToolTip="GitHub · TS3VR Issues";
+        reportBug.Click+=(s,e)=>{
+            if(working)return;
+            try{Process.Start(new ProcessStartInfo(IssuesUrl){UseShellExecute=true});}
+            catch{MessageBox.Show(this,Ui.L("Open this page in your browser.","Öffne diese Seite im Browser.")+"\n"+IssuesUrl,Title);}
+        };
+        support.Content="Logs";
+        support.ToolTip=Ui.L("View the latest and previous game logs","Protokolle der letzten beiden Spielsitzungen ansehen");
         support.Click+=(s,e)=>{if(!working)try{Engine.Support(this);}catch{MessageBox.Show(this,Ui.L("Report unavailable.","Bericht nicht verfügbar."),Title);}};
         removing=uninstall;
         browse.Click+=(s,e)=>Select(false);
         pick.Click+=(s,e)=>Select(true);
-        remove.Click+=(s,e)=>{removing=true;Get<CheckBox>("RemoveSettings").IsChecked=false;Refresh();};
+        remove.Click+=(s,e)=>{if(installedProfile!=null)profile=installedProfile;removing=true;Get<CheckBox>("RemoveSettings").IsChecked=false;Refresh();};
         cancel.Click+=(s,e)=>{if(removing&&!done&&copy==null){removing=false;Refresh();}else Close();};
         cancel.IsCancel=false;
         PreviewKeyDown+=(s,e)=>{if(e.Key==Key.Escape&&!working){Close();e.Handled=true;}};
@@ -213,8 +226,12 @@ public sealed class Setup : Window {
         data.Text=profile.Length==0?Ui.L("Select the game data folder in Documents","Sims-Ordner unter Dokumente auswählen"):profile;
         data.ToolTip=profile;data.CaretIndex=0;
         try{
-            engine=open(folder,profile);
+            engine=open(folder,installedProfile??profile);
             installed=engine.Installed;
+            if(installed){
+                installedProfile=engine.Profile;
+                if(!removing)engine=engine.ForProfile(profile);
+            }else installedProfile=null;
             if(!installed)removing=false;
             engine.CheckReady(removing);
             go.IsEnabled=true;Badge(true);
@@ -232,7 +249,10 @@ public sealed class Setup : Window {
                 Ui.L("Only the game’s screen resolution is adjusted.","Nur die Bildschirmauflösung des Spiels wird angepasst."));
             Info(removing?"":engine.Warning);
         }catch(Exception err){Error(err);}
-        browse.IsEnabled=pick.IsEnabled=!installed;
+        browse.IsEnabled=!installed;
+        pick.IsEnabled=!removing && (installed || installedProfile==null);
+        pick.ToolTip=Ui.L("Choose the data folder for your current game language.",
+                          "Wähle den Sims-Ordner der aktuellen Spielsprache.");
         remove.Visibility=installed&&!removing?Visibility.Visible:Visibility.Collapsed;
         Get<TextBlock>("Version").Visibility=remove.Visibility==Visibility.Visible?Visibility.Collapsed:Visibility.Visible;
         if(go.IsEnabled)Label("Title",removing?Ui.L("Uninstall The Sims 3 VR?","Die Sims 3 VR entfernen?"):installed?Ui.L("The Sims 3 VR is installed","Deine VR-Installation"):Ui.L("Ready to install","Bereit zur Installation"));
@@ -316,7 +336,7 @@ public sealed class Setup : Window {
                 // no manual paste has occurred. Keep the staged files until
                 // the transaction succeeds or the window closes.
                 bool ready=copy.Ready;
-                if((securityRequested||!ready)&&restart!=null){
+                if((securityRequested||!ready)&&restart!=null&&!engine.ChangingProfile){
                     var selection=new RetrySelection(folder,profile,removing,
                         Get<CheckBox>("RemoveSettings").IsChecked==true,
                         Get<CheckBox>("AutoDisplay").IsChecked==true);
@@ -332,7 +352,7 @@ public sealed class Setup : Window {
     }
     async void Start(){
         if(working||engine==null)return;
-        working=true;
+        working=true;SetFooterEnabled(false);
         go.IsEnabled=cancel.IsEnabled=browse.IsEnabled=pick.IsEnabled=remove.IsEnabled=false;
         Get<Button>("Copy").IsEnabled=Get<Button>("Security").IsEnabled=false;
         Get<CheckBox>("RemoveSettings").IsEnabled=Get<CheckBox>("AutoDisplay").IsEnabled=false;
@@ -374,7 +394,7 @@ public sealed class Setup : Window {
             cancel.IsEnabled=remove.IsEnabled=true;
             if(copy==null)Refresh();
             else{go.IsEnabled=true;Get<Button>("Copy").IsEnabled=Get<Button>("Security").IsEnabled=true;}
-        }finally{working=false;}
+        }finally{working=false;SetFooterEnabled(true);}
     }
     // CFA grants apply when an app starts. Resume only after the user
     // selects Try again. The selections travel to the new local process;

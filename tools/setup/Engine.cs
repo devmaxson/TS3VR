@@ -90,7 +90,9 @@ public sealed partial class Engine {
         }
     }
     public static string DefaultProfile() {
-        var root=Docs;
+        return FindProfile(Docs,RegGame("Locale"));
+    }
+    internal static string FindProfile(string root,string locale) {
         var choices=new[]{"Die Sims 3","The Sims 3","Les Sims 3","Los Sims 3","De Sims 3","Os Sims 3","ザ・シムズ３","심즈 3","模擬市民3"};
         // Unknown localized folder names are accepted manually. Prefer unique
         // Sims 3 profiles that also carry the game's version marker.
@@ -100,12 +102,14 @@ public sealed partial class Engine {
                 .Select(x=>Path.GetFileName(x))).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         }catch(IOException){}catch(UnauthorizedAccessException){}
         var found=choices.Select(a=>Path.Combine(root,a)).Where(a=>File.Exists(Path.Combine(a,"Options.ini"))).ToList();
-        if(found.Count==1)return found[0];
-        var locale=RegGame("Locale")??"";
-        var pref=new Dictionary<string,string>{{"de","Die Sims 3"},{"fr","Les Sims 3"},{"es","Los Sims 3"},{"nl","De Sims 3"},{"pt","Os Sims 3"}};
+        // A single profile can belong to the previous language. Avoid
+        // installing a second time into a folder the game no longer reads.
+        var pref=new Dictionary<string,string>{{"en","The Sims 3"},{"de","Die Sims 3"},{"fr","Les Sims 3"},{"es","Los Sims 3"},{"nl","De Sims 3"},{"pt","Os Sims 3"}};
         string lang;
-        if(locale.Length>=2 && pref.TryGetValue(locale.Substring(0,2).ToLowerInvariant(),out lang) && found.Contains(Path.Combine(root,lang)))return Path.Combine(root,lang);
-        return "";
+        if(!String.IsNullOrEmpty(locale) && locale.Length>=2 &&
+           pref.TryGetValue(locale.Substring(0,2).ToLowerInvariant(),out lang))
+            return found.FirstOrDefault(x=>Same(Path.GetFileName(x),lang))??"";
+        return found.Count==1?found[0]:"";
     }
     public static string Resolve(string input) {
         string p=Full(input);
@@ -137,7 +141,7 @@ public sealed partial class Engine {
                 if(!File.Exists(Path.Combine(bin,"TS3W.exe"))&&!File.Exists(Path.Combine(bin,"TS3.exe")))continue;
                 var dir=Path.GetDirectoryName(Path.GetDirectoryName(bin));
                 if(fallback.Length==0)fallback=dir;
-                if(File.Exists(Path.Combine(bin,Bundle.Game[0])) && Hash(Path.Combine(bin,Bundle.Game[0]))==Bundle.Game[1])return dir;
+                if(MatchBuild(bin,false)!=null)return dir;
             }catch{}
         }
         return fallback;
@@ -150,15 +154,28 @@ public sealed partial class Engine {
         Check(!string.IsNullOrWhiteSpace(docs),Ui.L("Start The Sims 3 once without the mod, then close it. Select the game data folder in Documents.","Starte Die Sims 3 einmal ohne Mod und schließe das Spiel. Wähle dann den Sims-Ordner unter Dokumente aus."));
         return new Engine(folder,docs,Local,RegistryFolder+Id);
     }
-    internal Engine(string folder,string docs,string settings,string registration){
+    readonly Engine previous;
+    internal bool ChangingProfile { get {return previous!=null;} }
+    // Only the explicit data-folder picker can request this operation.
+    // Opening setup, an unattended retry and uninstall use the receipt.
+    internal Engine ForProfile(string docs) {
+        if(Same(Full(docs),profile))return this;
+        Check(Installed && !ChangingProfile,Ui.L("Reopen setup.","Öffne das Setup erneut."));
+        return new Engine(Bin,docs,local,reg,this);
+    }
+    internal Engine(string folder,string docs,string settings,string registration)
+        :this(folder,docs,settings,registration,null){}
+    Engine(string folder,string docs,string settings,string registration,Engine from){
+        previous=from;
         Bin=Resolve(folder);profile=Full(docs);local=Full(settings);reg=registration;
         Guard(Bin);Guard(profile);Guard(local);
         current=new Dictionary<string,string>(Bundle.Files);
         current.Add(Cache,Hash(source));
         var saved=InstalledAt(local);
+        Check(saved!=null || !ChangingProfile,Ui.L("The installation has changed. Restart setup.","Die Installation hat sich geändert. Öffne das Setup erneut."));
         if(saved!=null){
             var lines=File.ReadAllLines(At(Receipt));
-            Check(Same(saved,Bin)&&Same(lines[2],profile),Ui.L("TS3VR is installed in another folder. Remove that installation first.","TS3VR ist bereits für einen anderen Ordner eingerichtet. Entferne zuerst diese Installation."));
+            Check(Same(saved,Bin)&&Same(lines[2],ChangingProfile?previous.profile:profile),Ui.L("TS3VR is installed in another folder. Remove that installation first.","TS3VR ist bereits für einen anderen Ordner eingerichtet. Entferne zuerst diese Installation."));
             foreach(var line in lines.Skip(3)){
                 var c=line.Split('|');
                 string retired;
@@ -181,7 +198,7 @@ public sealed partial class Engine {
         return Path.Combine(key[0]=='G'?Bin:key[0]=='M'?Path.Combine(profile,"Mods"):local,key.Substring(2).Replace('/','\\'));
     }
     static bool Personal(string k){return k.StartsWith("L/hand-ui-");}
-    bool Owns(string k){return old.ContainsKey(k)&&File.Exists(At(k))&&Hash(At(k))==old[k];}
+    bool Owns(string k){return (!ChangingProfile||k[0]!='M')&&old.ContainsKey(k)&&File.Exists(At(k))&&Hash(At(k))==old[k];}
     void Idle(){
         foreach(var n in new[]{"TS3","TS3W","Sims3Launcher","Sims3LauncherW"}) {
             bool busy=false;
@@ -209,12 +226,55 @@ public sealed partial class Engine {
                 Ui.L("Close The Sims 3, then try again.","Beende Die Sims 3 und versuche es erneut."));
         }
     }
+    string verifiedExecutable;
+    // Folder discovery and final preflight use exactly the same identity.
+    // Always check again at install time, even if discovery found a match.
+    internal static string[] MatchBuild(string bin,bool explain) {
+        var hashes=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+        var packages=new[]{"scripts.package","simcore.package","gameplay.package"};
+        bool modified=false;
+        foreach(var row in Bundle.Games){
+            string path=Path.Combine(bin,row[0]);
+            string digest;
+            if(!hashes.TryGetValue(path,out digest)){
+                Guard(path);
+                digest=File.Exists(path)?Hash(path):"";
+                hashes.Add(path,digest);
+            }
+            if(digest!=row[1]){
+                // Issue 1. This fingerprint is diagnostic only.
+                if(digest=="C532B2DC08AEC21EBC84F4E3712157CDB8E156C04654238F3EE63468AE930CA6")modified=true;
+                continue;
+            }
+            for(int i=0;i<packages.Length;i++){
+                string file=Path.Combine(bin,packages[i]);
+                Guard(file);
+                if(!File.Exists(file) || Hash(file)!=row[i+2]){
+                    if(explain)throw new InvalidOperationException(Ui.L(
+                        "This file does not match your game version. Verify your game files and try again. ",
+                        "Diese Datei passt nicht zu deiner Spielversion. Überprüfe die Spieldateien und versuche es erneut. ")+packages[i]);
+                    return null;
+                }
+            }
+            return row;
+        }
+        if(explain && modified)throw new InvalidOperationException(Ui.L(
+            "The Alder Lake patch changed TS3W.exe. Restore the original game file before using TS3VR. TS3VR includes its own startup aid for supported Intel processors.",
+            "Der Alder-Lake-Patch hat TS3W.exe verändert. Stelle die Originaldatei wieder her. TS3VR hat eine eigene Starthilfe für unterstützte Intel-Prozessoren."));
+        return null;
+    }
     public void CheckReady(bool remove){
         try{Validate(remove);}
         catch(Exception err){Note("preflight-"+checkpoint,err);throw;}
     }
     string checkpoint="initial";
     void Validate(bool remove){
+        if(ChangingProfile){
+            Check(!remove,Ui.L("Reopen setup to uninstall.","Öffne das Setup zum Deinstallieren erneut."));
+            Check(previous.old.Count==old.Count && previous.old.All(x=>old.ContainsKey(x.Key) && old[x.Key]==x.Value),
+                Ui.L("The installation has changed. Restart setup.","Die Installation hat sich geändert. Öffne das Setup erneut."));
+            previous.Validate(true);
+        }
         checkpoint="running";
         Warning="";
         Idle();
@@ -230,14 +290,9 @@ public sealed partial class Engine {
             return;
         }
         checkpoint="build";
-        var f=Bundle.Game;
-        var names=new[]{f[0],"scripts.package","simcore.package","gameplay.package"};
-        for(var i=0;i<names.Length;i++){
-            string file=Path.Combine(Bin,names[i]);
-            checkpoint="build-"+i;
-            Guard(file);
-            Check(File.Exists(file)&&Hash(file)==f[i+1],Ui.L("Unsupported game version. Select the base game folder for Windows version 1.67.2.024037.","Diese Spielversion ist noch nicht freigegeben. Geprüft wurde die Windows-Version 1.67.2.024037. Wähle den Ordner des Grundspiels aus."));
-        }
+        var build=MatchBuild(Bin,true);
+        Check(build!=null,Ui.L("This copy of The Sims 3 could not be verified. Select the folder of a supported base game.","Diese Ausgabe von Die Sims 3 konnte nicht überprüft werden. Wähle den Ordner einer unterstützten Version des Grundspiels aus."));
+        verifiedExecutable=build[0];
         checkpoint="resources";
         Check(Environment.Is64BitOperatingSystem,Ui.L("64-bit Windows is required.","64-Bit-Windows ist erforderlich."));
         foreach(string relative in Bundle.Inputs){
@@ -265,7 +320,7 @@ public sealed partial class Engine {
             Check(!Directory.Exists(path),Ui.L("A folder is using a required file name.\n","Ein Ordner belegt den benötigten Dateinamen.\n")+path);
             if(!File.Exists(path)||Personal(k)||k==Cfg)continue;
             if(k==Package && Hash(path)==current[k]){
-                if(!old.ContainsKey(k))Warning=Ui.L("The TS3VR package is already in Mods. If you continue, uninstalling TS3VR will also remove that package.","Das passende TS3VR-Paket liegt bereits im Mods-Ordner. Mit der Installation übernimmt das Setup dieses Paket auch für die Deinstallation.");
+                if(ChangingProfile||!old.ContainsKey(k))Warning=Ui.L("The TS3VR package is already in Mods. If you continue, uninstalling TS3VR will also remove that package.","Das passende TS3VR-Paket liegt bereits im Mods-Ordner. Mit der Installation übernimmt das Setup dieses Paket auch für die Deinstallation.");
                 continue;
             }
             // The maintenance copy can already contain the new setup while
@@ -281,10 +336,25 @@ public sealed partial class Engine {
             Check(ok,Ui.L("Mods\\Resource.cfg does not load Packages/*.package. Setup will leave it unchanged.","Die vorhandene Mods\\Resource.cfg lädt Packages/*.package nicht. Sie bleibt unverändert."));
         }else{
             string folder=Path.GetDirectoryName(At(Package));
-            Check(!Directory.Exists(folder)||!Directory.EnumerateFileSystemEntries(folder).Any()||Installed,Ui.L("Your Mods folder has packages but no loading rules. Check Resource.cfg first.","Im Mods-Ordner fehlen die Laderegeln für vorhandene Pakete. Prüfe zuerst deine Resource.cfg."));
+            Check(!Directory.Exists(folder)||!Directory.EnumerateFileSystemEntries(folder).Any()||(Installed&&!ChangingProfile),Ui.L("Your Mods folder has packages but no loading rules. Check Resource.cfg first.","Im Mods-Ordner fehlen die Laderegeln für vorhandene Pakete. Prüfe zuerst deine Resource.cfg."));
         }
         foreach(string other in new[]{"dxgi.dll","dinput8.dll","winmm.dll","version.dll","ddraw.dll","TS3Patch.asi"})
             if(File.Exists(Path.Combine(Bin,other)))Warning=Ui.L("Check for a possible conflict with ","Weitere Spielmodifikationen erkannt. Prüfe mögliche Konflikte mit ")+other+".";
+        if(ChangingProfile)
+            Warning=File.Exists(At(Package))
+                ?Ui.L("Setup will use the matching package in this folder and remove its old copy. Uninstalling will remove the selected package.",
+                      "Das Setup übernimmt das passende Paket in diesem Ordner und entfernt die alte Kopie. Bei der Deinstallation wird das gewählte Paket entfernt.")
+                :Ui.L("Setup will move the VR package to this folder. Saves and other mods will stay where they are.",
+                      "Das VR-Paket wechselt in diesen Ordner. Spielstände und andere Mods bleiben an ihrem Platz.");
+        else if(Installed && String.IsNullOrEmpty(Warning)){
+            // Optional discovery must not block a repair of a custom path.
+            string active="";
+            try{if(Same(Path.GetDirectoryName(profile),Docs))active=DefaultProfile();}
+            catch(IOException){}catch(UnauthorizedAccessException){}catch(InvalidOperationException){}
+            if(!String.IsNullOrEmpty(active) && !Same(profile,active))
+                Warning=Ui.L("Changed the game language? Select the new data folder in Documents before continuing.",
+                             "Hast du die Spielsprache geändert? Wähle zuerst den neuen Sims-Ordner unter Dokumente aus.");
+        }
         Status=Ui.L("Game version 1.67.2.024037 verified","Version 1.67.2.024037 geprüft");
     }
     static void ClearEmpty(string dir) {
@@ -295,7 +365,7 @@ public sealed partial class Engine {
         using(var k=Registry.CurrentUser.CreateSubKey(reg)){
             var exe=At(Cache);
             k.SetValue("DisplayName",Ui.L("The Sims 3 VR (TS3VR)","Die Sims 3 VR (TS3VR)"));
-            k.SetValue("DisplayVersion","0.9.0");
+            k.SetValue("DisplayVersion","0.9.1");
             k.SetValue("Publisher","TS3VR");
             k.SetValue("InstallLocation",Game);
             k.SetValue("DisplayIcon","\""+exe+"\",0");
@@ -455,7 +525,7 @@ public sealed partial class Engine {
         }
     }
     string Change(bool remove,bool resetPreferences,Action<int,string> progress) {
-        var e=new Engine(Bin,profile,local,reg);
+        var e=new Engine(Bin,profile,local,reg,previous);
         Check(e.Installed==(old.Count>0) && old.Count==e.old.Count && old.All(k=>e.old.ContainsKey(k.Key)&&e.old[k.Key]==k.Value),Ui.L("The installation has changed. Restart setup.","Die Installation hat sich inzwischen geändert. Öffne das Setup erneut."));
         CheckReady(remove);
         if(!remove)Prepare(progress);
@@ -512,6 +582,16 @@ public sealed partial class Engine {
                 batch.Put(At(Receipt),receiptHash,null,null);
             }
             else {
+                // Retire only the unchanged files recorded for the old
+                // profile, in the same rollback batch as the new receipt.
+                if(ChangingProfile){
+                    Check(next.ContainsKey(Package) && Hash(At(Package))==current[Package],
+                        Ui.L("Could not verify the package.","Das Paket konnte nicht geprüft werden."));
+                    if(previous.Owns(Cfg) && !previous.SharedRules())
+                        batch.Put(previous.At(Cfg),old[Cfg],null,null);
+                    if(previous.Owns(Package))
+                        batch.Put(previous.At(Package),old[Package],null,null);
+                }
                 var lines=new[]{Header,Bin,profile}.Concat(next.Select(x=>x.Key+"|"+x.Value));
                 var bytes=Utf8.GetBytes(string.Join("\r\n",lines)+"\r\n");
                 using(var stream=new MemoryStream(bytes)){

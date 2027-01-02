@@ -39,12 +39,27 @@ add('G/TS3VR/Start.ini',content('Start.ini',ini))
 add('M/Resource.cfg',content('Resource.cfg','Priority 500\r\n'+''.join('PackedFile Packages/'+'*/'*i+'*.package\r\n' for i in range(5))))
 add('L/hand-ui-calibration.local.txt',repo/'config/controls.txt')
 add('L/hand-ui-calibration.local.txt.panels',src/'DefaultPanels.txt')
+def build_profiles(builds):
+    # Compile the same approved rows as game_build.cpp. Never accept a profile
+    # supplied by the game directory or combine hashes from different builds.
+    import re
+    keys=set()
+    rows=[]
+    for b in builds:
+        name=b['executable']
+        digests=[b[key] for key in ('sha256','scripts','simcore','gameplay')]
+        key=(name.lower(),digests[0])
+        if name not in ('TS3W.exe','TS3.exe') or key in keys or not all(
+                re.fullmatch('[0-9A-F]{64}',v) for v in digests):
+            raise ValueError('Invalid or ambiguous Windows game profile')
+        keys.add(key)
+        rows.append('new string[]{'+','.join('"'+v+'"' for v in [name]+digests)+'}')
+    if not rows: raise ValueError('Missing Windows game profiles')
+    return 'internal static readonly string[][] Games={'+','.join(rows)+'};'
+
 builds=get(repo/'config/windows-builds.json')
-assert len(builds)==1
-p=builds[0]
 rows=['namespace TS3VR { internal static class Bundle {',
-      'internal const string Build="'+p['id']+'";',
-      'internal static readonly string[] Game={'+','.join('"'+x+'"' for x in (p['executable'],p['sha256'],p['scripts'],p['simcore'],p['gameplay']))+'};',
+      build_profiles(builds),
       'internal static readonly System.Collections.Generic.Dictionary<string,string> Files=new System.Collections.Generic.Dictionary<string,string>{']
 args=[]
 for i,(k,f) in enumerate(files.items()):
