@@ -89,11 +89,10 @@ You can also use [GitHub Issues](https://github.com/devmaxson/TS3VR/issues). **R
 Since 0.9.1, TS3VR keeps a separate log for each of your last two game sessions. One log is enough.
 
 1. Close the game after the problem and leave it closed.
-2. Open the TS3VR setup and choose **Logs**.
+2. Press **Windows + R**, paste `%LOCALAPPDATA%\TS3VR\Logs` and press **Enter**.
 3. Check **TS3VR-Latest.log**. If you have restarted the game once since the problem, choose **TS3VR-Previous.log** instead.
-4. Choose **Copy file** and paste it into your report, or choose **Show file in folder** to find it.
 
-You can also press **Windows + R**, paste `%LOCALAPPDATA%\TS3VR\Logs` and press **Enter**.
+You can also open the TS3VR setup and choose **Logs**. Select the same log and choose **Copy file** to paste it into your report or **Show file in folder** to find it.
 
 TS3VR saves technical events as you play. No key press is needed. The log stays on your PC. It contains no screenshots and is never uploaded automatically.
 
