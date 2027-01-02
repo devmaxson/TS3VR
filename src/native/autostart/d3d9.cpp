@@ -21,6 +21,45 @@ using StartVr = Create9 (WINAPI*)(const wchar_t*,ts3vr::StartSink,UINT,IDirect3D
 
 HMODULE proxy_module;
 
+// Run once outside DllMain, after the supported game, all VR components
+// and the first factory have been verified. No changes to the launcher,
+// game files, Windows settings, or subsequent game sessions.
+struct LaunchWindow {
+    HMODULE module;
+    DWORD_PTR saved,applied;
+};
+DWORD WINAPI end_launch_window(void* data) {
+    const auto window=*static_cast<LaunchWindow*>(data);
+    Sleep(8000);
+    const bool restored=ts3vr::startup::restore_launch_mask(window.applied,window.saved);
+    ts3vr::start_event(restored?"cpu-start=restored":"cpu-start=changed-or-unavailable");
+    FreeLibraryAndExitThread(window.module,0);
+}
+void begin_launch_window() noexcept {
+    using namespace ts3vr::startup;
+    if(!intel_hybrid() || GetActiveProcessorGroupCount()!=1)return;
+    const auto count=GetActiveProcessorCount(ALL_PROCESSOR_GROUPS);
+    DWORD_PTR saved{}, system{};
+    if(!GetProcessAffinityMask(GetCurrentProcess(),&saved,&system))return;
+    const auto applied=launch_mask(true,count,saved);
+    if(!applied)return;
+    static LaunchWindow window{};
+    window.saved=saved;
+    window.applied=applied;
+    if(!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
+            reinterpret_cast<LPCWSTR>(&window),&window.module))return;
+    if(SetProcessAffinityMask(GetCurrentProcess(),applied)){
+        if(const auto worker=CreateThread(nullptr,0,end_launch_window,&window,0,nullptr)){
+            CloseHandle(worker);
+            ts3vr::start_event("cpu-start=temporary");
+            return;
+        }
+        restore_launch_mask(applied,saved);
+    }
+    FreeLibrary(window.module);
+    ts3vr::start_event("cpu-start=unavailable");
+}
+
 template <class Function>
 Function find_export(HMODULE module, const char* name) {
     return module ? reinterpret_cast<Function>(GetProcAddress(module, name)) : nullptr;
@@ -65,7 +104,7 @@ Create9 start_vr(UINT sdk, IDirect3D9*& first) {
         (ts3vr::module_directory(proxy_module)/L"TS3VR"/L"Start.ini").c_str())!=0;
     if(reports) {
         ts3vr::begin_start_report();
-        start_event("setup=0.9.0");
+        start_event("setup=0.9.1");
         SYSTEM_INFO cpu{}; GetNativeSystemInfo(&cpu);
         ts3vr::start_result("logical-processors",int(cpu.dwNumberOfProcessors));
         MEMORYSTATUSEX m{}; m.dwLength=sizeof(m);
@@ -132,6 +171,7 @@ Create9 start_vr(UINT sdk, IDirect3D9*& first) {
     if (!create || !first) return flat("vr-init-failed");
     defaults.keep=true;
     start_event("mode=vr-factory");
+    if(ts3w)begin_launch_window();
     return create;
 }
 

@@ -22,6 +22,7 @@ private:
     SRWLOCK lock_ = SRWLOCK_INIT;
     std::filesystem::path performance_;
     HANDLE file_ = INVALID_HANDLE_VALUE;
+    HANDLE session_ = INVALID_HANDLE_VALUE;
     ULONGLONG started_ = 0;
     DWORD bytes_ = 0;
 };

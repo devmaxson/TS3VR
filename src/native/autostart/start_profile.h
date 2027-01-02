@@ -1,5 +1,6 @@
 #pragma once
 #include <windows.h>
+#include <intrin.h>
 #include <filesystem>
 #include <iterator>
 #include <string>
@@ -8,6 +9,27 @@
 #include <cwchar>
 
 namespace ts3vr::startup {
+// The 32-bit process mask cannot represent a larger group. Never
+// reconstruct an unrestricted mask or override a user's narrower one.
+inline DWORD_PTR launch_mask(bool hybrid, DWORD count, DWORD_PTR original) noexcept {
+    if(!hybrid || count<2 || count>sizeof(DWORD_PTR)*8 || !original ||
+       !(original & (original-1))) return 0;
+    return original & (DWORD_PTR{0}-original);
+}
+inline bool intel_hybrid() noexcept {
+    int cpu[4]{};
+    __cpuid(cpu,0);
+    if(cpu[0]<7 || cpu[1]!=0x756e6547 || cpu[3]!=0x49656e69 || cpu[2]!=0x6c65746e)
+        return false;
+    __cpuidex(cpu,7,0);
+    return (cpu[3] & (1<<15))!=0;
+}
+inline bool restore_launch_mask(DWORD_PTR applied,DWORD_PTR saved) noexcept {
+    DWORD_PTR current{},system{};
+    return applied && saved && GetProcessAffinityMask(GetCurrentProcess(),&current,&system)
+        && current==applied && !(saved & ~system)
+        && SetProcessAffinityMask(GetCurrentProcess(),saved)!=FALSE;
+}
 // Only process-local defaults. A failed VR start must not leave the profile
 // or a runtime override behind for subsequent Windows D3D9 initialization.
 struct Defaults {

@@ -34,7 +34,7 @@ bool number(std::string_view s) {
 }
 bool permitted(std::string_view s) {
     for(auto token:{
-        "setup=0.2.0.9","setup=0.2.0.10","setup=0.2.0.11","setup=0.2.0.12","setup=0.2.0.13","setup=0.2.0.14","setup=0.2.0.15","setup=0.2.0.16","setup=0.2.0.17","setup=0.2.0.18","setup=0.9.0","game=TS3W.exe","game=TS3.exe","win32-1.67.2.024037",
+        "setup=0.2.0.9","setup=0.2.0.10","setup=0.2.0.11","setup=0.2.0.12","setup=0.2.0.13","setup=0.2.0.14","setup=0.2.0.15","setup=0.2.0.16","setup=0.2.0.17","setup=0.2.0.18","setup=0.9.0","setup=0.9.1","game=TS3W.exe","game=TS3.exe","win32-1.67.2.024037",
         "mode=windows-d3d9","mode=vr-factory","present=dxgi.dll","present=dinput8.dll",
         "present=winmm.dll","present=version.dll","present=ddraw.dll","present=TS3Patch.asi",
         "runtime-v2","first-world-stereo","worldinfo-activated","worldinfo-not-ready",
@@ -52,12 +52,22 @@ bool permitted(std::string_view s) {
     if(eq==s.npos)return false;
     const auto key=s.substr(0,eq);
     for(auto k:{"logical-processors","ram-gib","adapter-vendor","adapter-device",
-        "eye-width","eye-height","xr-result","xr-begin","xr-system-error","controller-spaces",
+        "eye-width","eye-height","xr-result","xr-begin","xr-system-error","xr-attach-stage","controller-spaces",
         "load-error","dxvk-load-error","startup-product-mask","d3d9-create-device",
         "present-error","hand-material-error","xr-begin-error","xr-end-error","xr-wait-error"})if(key==k) {
         auto n=s.substr(eq+1);
         if(n.substr(0,1)=="-")n.remove_prefix(1);
         return n.size()<=10&&number(n);
+    }
+    if(key=="grip one"){
+        s.remove_prefix(eq+1);
+        for(std::string_view field:{" two="," blocked="," moved="," zoom="," pin="}) {
+            if(s.empty() || (s.front()!='0' && s.front()!='1'))return false;
+            s.remove_prefix(1);
+            if(s.substr(0,field.size())!=field)return false;
+            s.remove_prefix(field.size());
+        }
+        return s=="0" || s=="1";
     }
     if(key=="world-pipeline traversal"){
         s.remove_prefix(eq+1);
@@ -95,6 +105,65 @@ bool permitted(std::string_view s) {
     }
     return s.find(' ')==s.npos;
 }
+// Session files are for players. Never copy raw startup logs, setup history,
+// install paths or an earlier game into the active session.
+constexpr char session_header[]="TS3VR Session v1\r\n";
+bool ours_or_missing(const std::filesystem::path& path) {
+    File in{CreateFileW(path.c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,
+                        FILE_FLAG_OPEN_REPARSE_POINT,nullptr)};
+    if(in.value==INVALID_HANDLE_VALUE)return GetLastError()==ERROR_FILE_NOT_FOUND;
+    DWORD length=0,n=0;
+    constexpr char prefix[]="TS3VR Session v1\r\n[game ";
+    char bytes[sizeof(prefix)-1]{};
+    return in.regular(length) && length<=StartReport::support_limit &&
+        ReadFile(in.value,bytes,sizeof(bytes),&n,nullptr) && n==sizeof(bytes) &&
+        !memcmp(bytes,prefix,sizeof(bytes));
+}
+HANDLE start_session(const std::filesystem::path& folder,const std::string& context) {
+    const auto current=folder/L"TS3VR-Latest.log", prior=folder/L"TS3VR-Previous.log";
+    const auto first=std::string(session_header)+context;
+    // The exclusive startup writer already owns this launch. Never replace
+    // an unrelated file, a link or the log of a process which is still alive.
+    if(!ours_or_missing(current))return INVALID_HANDLE_VALUE;
+    if(GetFileAttributesW(current.c_str())!=INVALID_FILE_ATTRIBUTES &&
+       (!ours_or_missing(prior) || !MoveFileExW(current.c_str(),prior.c_str(),MOVEFILE_REPLACE_EXISTING)))
+        return INVALID_HANDLE_VALUE;
+    File started{CreateFileW(current.c_str(),GENERIC_READ|GENERIC_WRITE,FILE_SHARE_READ,
+                            nullptr,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr)};
+    DWORD written=0;
+    if(started.value==INVALID_HANDLE_VALUE ||
+       !WriteFile(started.value,first.data(),DWORD(first.size()),&written,nullptr) ||
+       written!=first.size())return INVALID_HANDLE_VALUE;
+    const auto result=started.value;
+    started.value=INVALID_HANDLE_VALUE;
+    return result;
+}
+// Only fixed, allowlisted events arrive here. Stream complete lines as they
+// occur so a forced exit does not depend on shutdown or another application.
+void session_line(HANDLE file,const std::string& entry,const std::string& context) {
+    if(file==INVALID_HANDLE_VALUE)return;
+    const auto len=GetFileSize(file,nullptr);
+    constexpr DWORD capacity=StartReport::support_limit-DWORD(sizeof(detached)-1);
+    if(len>capacity)return;
+    DWORD n=0;
+    if(len+entry.size()>capacity) {
+        const DWORD start=len-capacity/2;
+        std::string tail(len-start,'\0');
+        if(SetFilePointer(file,start,nullptr,FILE_BEGIN)!=start)return;
+        if(!ReadFile(file,tail.data(),DWORD(tail.size()),&n,nullptr) || n!=tail.size()){
+            SetFilePointer(file,0,nullptr,FILE_END);
+            return;
+        }
+        const auto cut=tail.find('\n');
+        const auto prefix=std::string(session_header)+context+"[continued]\r\n";
+        const auto keep=prefix+(cut==tail.npos?std::string{}:tail.substr(cut+1));
+        if(SetFilePointer(file,0,nullptr,FILE_BEGIN)!=0 ||
+           !WriteFile(file,keep.data(),DWORD(keep.size()),&n,nullptr) || n!=keep.size() ||
+           !SetEndOfFile(file))return;
+    }
+    WriteFile(file,entry.data(),DWORD(entry.size()),&n,nullptr);
+}
+
 // A short exclusive append per event or completed sample, never per frame.
 // Do not overwrite another file even if it happens to have our report name.
 void support(const std::filesystem::path& path,const std::string& entry,const std::string& context) {
@@ -166,6 +235,11 @@ void archive(const std::filesystem::path& previous,const std::filesystem::path& 
 }
 }
 StartReport::~StartReport() {
+    if (session_ != INVALID_HANDLE_VALUE) {
+        DWORD written=0;
+        WriteFile(session_,detached,sizeof(detached)-1,&written,nullptr);
+        CloseHandle(session_);
+    }
     if (file_ != INVALID_HANDLE_VALUE) {
         DWORD written=0;
         WriteFile(file_,detached,sizeof(detached)-1,&written,nullptr);
@@ -196,6 +270,7 @@ void StartReport::open(const std::filesystem::path& directory) noexcept {
         support_=directory/L"TS3VR-Support.txt";
         if(moved)archive(previous,support_);
         context_="[game " TS3VR_VERSION " win32]\r\n";
+        session_=start_session(directory,context_);
         support(support_,context_,"");
         performance_=directory/L"performance.log";
         append(performance_,std::string(header)+"\r\n",512*1024);
@@ -209,6 +284,9 @@ void StartReport::write(const char* event) noexcept {
         std::string_view code(event);
         if(code.size()<=180 && permitted(code)) {
             std::string entry="+"+std::to_string(GetTickCount64()-started_)+"ms "+event+"\r\n";
+            session_line(session_,entry,context_);
+            // The navigation summary belongs only to the per-game file.
+            if(code.substr(0,5)=="grip "){ReleaseSRWLockExclusive(&lock_);return;}
             support(support_,entry,context_);
             if(code.substr(0,5)!="perf " && code.substr(0,6)!="scene=" && context_.size()<4096)context_+=entry;
             if(code.substr(0,6)=="scene="||code.substr(0,3)=="ui="){ReleaseSRWLockExclusive(&lock_);return;}
