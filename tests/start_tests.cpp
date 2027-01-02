@@ -1,4 +1,5 @@
 #include "start_report.h"
+#include "../src/native/runtime/xr_start_policy.h"
 #include "../src/native/runtime/player_stats.h"
 #include "../src/native/runtime/frontend_theme.h"
 #include "start_profile.h"
@@ -117,6 +118,7 @@ int wmain(int argc, wchar_t** argv) {
             fs::remove(dir/L"Logs"/L"startup.log");
             fs::remove(dir/L"Logs"/L"performance.log");
             fs::remove(dir/L"Logs"/L"TS3VR-Support.txt");
+            fs::remove(dir/L"Logs"/L"TS3VR-Latest.log");
             fs::remove(dir/L"Logs");
             fs::remove(dir);
             std::cout<<"PASS: two Windows D3D9 factories, no VR or profile activation\n";
@@ -126,17 +128,37 @@ int wmain(int argc, wchar_t** argv) {
         const auto dir = fs::temp_directory_path()/("ts3vr-report-"+std::to_string(GetCurrentProcessId())+"-"+std::to_string(GetTickCount64()));
         require(fs::create_directory(dir),"unique fixture");
         test_pack_selection();
+        require(!startup::launch_mask(false,20,0xfffff),"ordinary CPU unchanged");
+        require(!startup::launch_mask(true,20,4),"manual single CPU unchanged");
+        require(!startup::launch_mask(true,96,0xffff),"no truncated CPU mask");
+        require(startup::launch_mask(true,20,0x3fc)==4,"respect first permitted CPU");
+        DWORD_PTR saved{}, system{};
+        if(GetProcessAffinityMask(GetCurrentProcess(),&saved,&system)){
+            const auto temp=startup::launch_mask(true,GetActiveProcessorCount(ALL_PROCESSOR_GROUPS),saved);
+            if(temp && SetProcessAffinityMask(GetCurrentProcess(),temp)){
+                require(!startup::restore_launch_mask(saved,temp),"foreign mask respected");
+                require(startup::restore_launch_mask(temp,saved),"restore test process mask");
+                DWORD_PTR check{};
+                require(GetProcessAffinityMask(GetCurrentProcess(),&check,&system) && check==saved,"exact mask");
+                std::cout<<"Temporary startup affinity and restoration passed\n";
+            }
+        }
         test_profile(dir);
+        const auto latest=dir/L"TS3VR-Latest.log", prior=dir/L"TS3VR-Previous.log";
         auto log=dir/L"startup.log", previous=dir/L"startup.previous.log";
         {
             StartReport first;
             first.open(dir);
             first.write("begin");
+            first.write("scene=playflow");
+            first.write("ui=entry-panels");
             for (int i=0;i<2000;++i) first.write("startup-test-only");
             require(fs::file_size(log)<=StartReport::limit,"cap");
             StartReport concurrent;
             concurrent.open(dir);
             concurrent.write("wrong-run");
+            concurrent.write("scene=live");
+            require(!fs::exists(prior)&&read(latest).find("scene=live")==std::string::npos,"active session protected");
             require(!fs::exists(previous),"live writer must be preserved");
             StartReport inaccessible;
             inaccessible.open(log); // regular file: should never throw
@@ -146,6 +168,10 @@ int wmain(int argc, wchar_t** argv) {
             StartReport second;
             second.open(dir);
             second.write("second");
+            second.write("scene=live");
+            require(read(latest).find("scene=playflow")==std::string::npos &&
+                    read(prior).find("scene=playflow")!=std::string::npos &&
+                    read(prior).find("module-detached")!=std::string::npos,"latest and previous separated");
             auto original=read(previous);
             require(original.find("begin")!=std::string::npos && original.find("wrong-run")==std::string::npos,"previous");
             require(read(log).find("second")!=std::string::npos,"new start");
@@ -153,6 +179,8 @@ int wmain(int argc, wchar_t** argv) {
         {
             StartReport third;
             third.open(dir);
+            require(read(prior).find("scene=live")!=std::string::npos &&
+                    read(prior).find("scene=playflow")==std::string::npos,"third game replaces previous once");
             require(read(previous).find("second")!=std::string::npos,"rollover");
         }
         auto history=dir/L"history.log", incidents=dir/L"interruptions.log";
@@ -205,6 +233,21 @@ int wmain(int argc, wchar_t** argv) {
             auto summary=dir/L"TS3VR-Support.txt";
             test.write("adapter-device=456");
             test.write("scene=sim");
+            {
+                using namespace ts3vr::xr_start;
+                constexpr auto api13=(1u<<22)|(3u<<12);
+                static_assert(supports_dxvk(api13,(1ull<<48)|(3ull<<32)|7ull));
+                static_assert(!supports_dxvk(api13,(1ull<<48)|(4ull<<32)));
+                static_assert(!supports_dxvk(api13-1,1ull<<48));
+                static_assert(!supports_dxvk(api13|(1u<<29),1ull<<48));
+                Retry retry;
+                require(!retry.take(10000),"retry before failed attachment");
+                retry.arm(10000);
+                require(!retry.take(14999) && retry.take(15000) && !retry.take(15000),"attach backoff");
+                require(retry.take(20000) && retry.take(25000) && !retry.take(31000),"attach retry limit");
+            }
+            test.write("xr-attach-stage=5");
+            test.write("xr-attach-stage=6 SensitiveUser");
             test.write("scene=SensitiveUser");
             test.write("ui=entry-panels");
             test.write("ui=lesson-motion");
@@ -216,7 +259,26 @@ int wmain(int argc, wchar_t** argv) {
             test.write("game=TS3W.exe\r\nSensitiveUser");
             test.write("load-error=54 X:\\Example\\SensitiveUser");
             test.write("perf scene=sim n=2 ms=3000 avg_us=24 max_us=29 gt20=0 gt50=0 present_errors=0 private");
+            player_stats::GripSummary summary_grips;
+            char activity[180]{};
+            require(!summary_grips.take(0,activity),"no empty grip activity");
+            summary_grips.observe(true,false,true,false,false,false);
+            require(summary_grips.take(1,activity),"initial grip summary");
+            test.write(activity);
+            summary_grips.observe(true,true,false,true,true,true);
+            require(!summary_grips.take(1000001,activity) && summary_grips.take(2000001,activity),"coalesce grip events");
+            test.write(activity);
+            test.write("grip one=1 two=0 blocked=0 moved=0 zoom=1 pin=0 SensitiveUser");
+            auto game_only=read(latest);
+            require(game_only.find("grip one=1 two=0 blocked=1 moved=0 zoom=0 pin=0")!=std::string::npos &&
+                    game_only.find("grip one=0 two=1 blocked=0 moved=1 zoom=1 pin=1")!=std::string::npos,"game activity details");
+            require(game_only.rfind("TS3VR Session v1\r\n[game ",0)==0 &&
+                    game_only.find("previous-session")==std::string::npos &&
+                    game_only.find("first-world-stereo")!=std::string::npos,"one complete session");
+            for(auto forbidden:{"SensitiveUser","UTC=","exe-sha256=","interrupted-","private",":\\"})
+                require(game_only.find(forbidden)==std::string::npos,"unexpected session data");
             auto snapshot=read(summary);
+            require(snapshot.find("ms xr-attach-stage=5")!=std::string::npos,"missing XR attachment stage");
             require(snapshot.find("ms ui=entry-panels")!=std::string::npos &&
                     snapshot.find("ms ui=lesson-motion")!=std::string::npos,"allow public UI milestones only");
             require(snapshot.find("world-pipeline traversal=1 lod=1 cutaway=1 visibility=1 admission=1")!=std::string::npos,"world pipeline receipt");
@@ -228,6 +290,10 @@ int wmain(int argc, wchar_t** argv) {
             for(int n=0;n<6000;++n)test.write(line);
             test.write("present-error=-123");
             snapshot=read(summary);
+            const auto grown=read(latest);
+            require(grown.size()<=StartReport::support_limit && grown.rfind("TS3VR Session v1\r\n[game ",0)==0 &&
+                    grown.find("adapter-device=456")!=std::string::npos && grown.find("[continued]")!=std::string::npos &&
+                    grown.find("present-error=-123")!=std::string::npos,"bounded session and retained context");
             require(snapshot.size()<=StartReport::support_limit && snapshot.rfind("TS3VR Support v1\r\n",0)==0 &&
                 snapshot.find("adapter-device=456")!=std::string::npos && snapshot.find("perf scene=sim")!=std::string::npos &&
                 snapshot.find("present-error=-123")!=std::string::npos,"bounded player report");
@@ -241,7 +307,21 @@ int wmain(int argc, wchar_t** argv) {
             std::cout<<"PASS: automatic support without setup, allowlist, recovery, rollover and unrelated file\n";
             require(fs::file_size(dir/L"performance.log")<=524288&&fs::file_size(dir/L"performance.previous.log")<=524288,"bounded performance");
         }
-        for(auto name:{L"performance.log",L"performance.previous.log",L"history.log"})fs::remove(dir/name);
+        require(fs::file_size(latest)<=StartReport::support_limit,"closed session cap");
+        // Preserve the last session if its owner exited without a normal detach.
+        const auto abrupt=read(latest);
+        fs::resize_file(latest,abrupt.size()-std::string("module-detached\r\n").size());
+        { StartReport restarted; restarted.open(dir);restarted.write("scene=town"); }
+        require(read(prior).find("present-error=-123")!=std::string::npos &&
+                read(prior).find("module-detached")==std::string::npos,"interrupted session available");
+        std::ofstream(prior,std::ios::trunc)<<"unrelated";
+        { StartReport foreign; foreign.open(dir);foreign.write("scene=live"); }
+        require(read(prior)=="unrelated"&&read(latest).find("scene=town")!=std::string::npos,"protect unrelated previous");
+        std::ofstream(latest,std::ios::trunc)<<"unrelated2";
+        { StartReport foreign; foreign.open(dir);foreign.write("scene=lot"); }
+        require(read(latest)=="unrelated2","protect unrelated latest");
+        for(auto name:{L"TS3VR-Latest.log",L"TS3VR-Previous.log",L"TS3VR-Support.txt",L"performance.log",L"performance.previous.log",L"history.log"})fs::remove(dir/name);
+        std::cout<<"PASS: isolated latest and previous game logs, interruption, grip summary, filtering and cap\n";
         fs::remove(previous);
         fs::remove(log);
         fs::remove(dir);

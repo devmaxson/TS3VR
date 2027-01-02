@@ -33,7 +33,7 @@ bool openxr_session_ui_haptic(uint32_t, float) {
 void test_sim_trigger_ownership() {
     using namespace ts3vr;
     CHECK(!valid_direct_grabs(-1) && !valid_direct_grabs(8) && VrOptions{}.direct_grabs==7);
-    CHECK(VrOptions{}.pie_anchor==0 && VrOptions{}.pie_size==92 && VrOptions{}.wrist_angle==0);
+    CHECK(VrOptions{}.pie_anchor==1 && VrOptions{}.pie_stick==1 && VrOptions{}.pie_size==85 && VrOptions{}.wrist_angle==0);
     for (unsigned mask=0; mask<=7; ++mask) {
         CHECK(valid_direct_grabs(mask));
         CHECK(!direct_object_enabled(mask,0) && !direct_object_enabled(mask,4));

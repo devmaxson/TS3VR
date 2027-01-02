@@ -61,6 +61,118 @@ Color live_ink(BYTE r,BYTE g,BYTE b){return Color(255,r,g,b);}
 #include "lesson_icons.inl"
 
 void check_diagrams(){
+    {
+        using E=ts3vr::LessonExercise;
+        ts3vr::LessonPractice state;
+        ts3vr::LessonPracticeSample s{};
+        s.rendered=s.art=s.controller=s.stick=s.canBrowse=true;
+        const auto read=[&](unsigned step,const wchar_t* body,E exercise,const wchar_t* line){
+            s.now+=20;
+            IntroCard card{L"",body,true,0,step,0,0,0};
+            state.update(card,s);
+            CHECK(card.exercise==exercise && card.body==line);
+            CHECK(card.body.find(L'~')==std::wstring::npos);
+            state.drawn=true;
+            auto layout=layout_lesson(card,50,768,[](const std::wstring&,float){return 34.f;});
+            CHECK(layout.count==1 && layout.rows[0].text==line);
+            return card;
+        };
+        auto heading=read(5,L"Stuck?~Out~In",E::zoomOut,L"Out");
+        CHECK(!heading.next && heading.title==L"Stuck?");
+        CHECK(!state.cameraMotion(state.current,5));
+        CHECK(!state.cameraMotion(state.current,-5));
+        state.enter(E::zoomIn,s);
+        CHECK(!state.cameraMotion(state.current,5));
+        CHECK(state.cameraMotion(state.current,-5));
+        CHECK(read(5,L"Stuck?~Out~In",E::zoomIn,L"In").title.empty());
+        s.atLimit=true;s.world++;
+        read(5,L"Stuck?~Out~In",E::zoomIn,L"In");
+        read(4,L"Turn",E::none,L"Turn");
+        read(5,L"Legacy",E::none,L"Legacy");
+        CHECK(ts3vr::contextual_lesson(5,L"Zoom",L"Stuck?~Out~In")==L"Stuck?~Out~In");
+        read(22,L"Overview",E::none,L"Overview");
+        CHECK(!read(23,L"Hide~Restore~Portrait",E::hideTags,L"Hide").next);
+        ++s.skip;
+        read(23,L"Hide~Restore~Portrait",E::hideTags,L"Hide");
+        ++s.tags;
+        read(23,L"Hide~Restore~Portrait",E::showTags,L"Restore");
+        read(23,L"Hide~Restore~Portrait",E::showTags,L"Restore");
+        ++s.tags;
+        read(23,L"Hide~Restore~Portrait",E::none,L"Portrait");
+        read(16,L"Play~Off~On",E::detach,L"Off");
+        s.wrist=true;s.detached=true;
+        read(16,L"Play~Off~On",E::dock,L"On");
+        s.detached=false;
+        read(16,L"Play~Off~On",E::none,L"Play");
+        read(6,L"Inspect~Promise",E::inspectWish,L"Inspect");
+        s.wish=true;read(6,L"Inspect~Promise",E::inspectWish,L"Inspect");
+        s.now+=350;read(6,L"Inspect~Promise",E::none,L"Promise");
+        read(7,L"Wish~Pin~Unpin",E::none,L"Wish");
+        s.rendered=false;
+        read(0,L"",E::none,L"");
+        s.rendered=true;
+        CHECK(read(0,L"Buy",E::pin,L"Pin").next);
+        s.message=s.pinned=true;
+        read(0,L"Buy",E::unpin,L"Unpin");
+        s.pinned=false;
+        read(0,L"Buy",E::none,L"Buy");
+        s.message=false;
+        read(7,L"Wish~Pin~Unpin",E::none,L"Wish");
+        read(0,L"Buy",E::pin,L"Pin");
+        ++s.skip;
+        read(0,L"Buy",E::none,L"Buy");
+        read(17,L"Choose~Scale~Curve",E::stretch,L"Scale");
+        s.moving=s.paired=s.catalog=true;
+        read(17,L"Choose~Scale~Curve",E::stretch,L"Scale");
+        s.scale=1.1f;
+        read(17,L"Choose~Scale~Curve",E::bend,L"Curve");
+        read(17,L"Choose~Scale~Curve",E::bend,L"Curve");
+        s.curve=.25f;
+        read(17,L"Choose~Scale~Curve",E::none,L"Choose");
+        read(14,L"Place~Window",E::moveWindow,L"Window");
+        read(14,L"Place~Window",E::moveWindow,L"Window");
+        s.x=.08f;
+        read(14,L"Place~Window",E::none,L"Place");
+        read(8,L"Pick~Move",E::pickup,L"Pick");
+        s.holding=true;
+        read(8,L"Pick~Move",E::place,L"Move");
+        s.holding=false;
+        read(9,L"Pick~Turn~Down",E::pickup,L"Pick");
+        s.holding=true;
+        read(9,L"Pick~Turn~Down",E::rotate,L"Turn");
+        s.turned=true;
+        read(9,L"Pick~Turn~Down",E::place,L"Down");
+        s.holding=false;
+        read(9,L"Pick~Turn~Down",E::pickup,L"Pick");
+        const auto* sit=L"Needs~Side~Open~Close~Couch~Sit";
+        read(15,sit,E::findNeeds,L"Needs");
+        s.categories=true;
+        read(15,sit,E::chooseNeeds,L"Side");
+        s.needsSelected=true;
+        read(15,sit,E::openNeeds,L"Open");
+        s.categories=false;s.detail=true;
+        read(15,sit,E::closeNeeds,L"Close");
+        s.detail=false;s.categories=true;
+        read(15,sit,E::closeNeeds,L"Close");
+        s.categories=false;
+        read(15,sit,E::none,L"Couch");
+        s.pie=true;read(15,sit,E::none,L"Sit");
+        s.pie=false;read(15,sit,E::none,L"Couch");
+        read(11,L"Drawer~Moodlet",E::openMood,L"Drawer");
+        s.drawer=true;
+        read(11,L"Drawer~Moodlet",E::readMood,L"Moodlet");
+        s.drawer=false;
+        read(11,L"Drawer~Moodlet",E::openMood,L"Drawer");
+        s.art=false;
+        read(7,L"Wish~Pin~Unpin",E::none,L"Wish");
+        read(0,L"Buy",E::none,L"Buy");
+        read(16,L"Play~Off~On",E::none,L"Play");
+        read(23,L"Tags~Portrait",E::hideTags,L"Tags");
+        s.world++;s.controller=false;s.stick=false;
+        read(23,L"Tags~Portrait",E::none,L"Portrait");
+        read(15,sit,E::none,L"Couch");
+    }
+
     // The catalog must remain a single hit target, even while the inactive
     // tools, tabs and sorts are painted darker. Verify exact pixel coverage.
     for(const int height:{768,1080})for(const bool choosing:{true,false}){
@@ -351,6 +463,20 @@ void test_personal_copy_state(){
 
 static void test_panel_contours(){
     using namespace ts3vr;
+    NotificationInk folded{};
+    folded.include({2018.5f,26.5f,2369.5f,222.5f},1920,1080);
+    CHECK(!folded.visible);
+    folded.include({1900.5f,44.5f,1919.5f,67.5f},1920,1080);
+    folded.include({1900.5f,67.5f,1919.5f,113.5f},1920,1080);
+    CHECK(folded.visible && folded.area.left==1900.5f && folded.area.right==1919.5f &&
+           folded.area.top==44.5f && folded.area.bottom==113.5f);
+    folded.include({1568.5f,26.5f,1919.5f,222.5f},1920,1080);
+    CHECK(folded.area.left==1568.5f && folded.area.bottom==222.5f);
+    static_assert(!cas_photo_layout(false,1543,912));
+    static_assert(!cas_photo_layout(true,402,642));
+    static_assert(cas_photo_layout(true,1543,912));
+    static_assert(cas_photo_layout(true,1280,720));
+    static_assert(cas_photo_width*48/1543 > .024f);
     PanelContourCache cache;
     StockDrawBands page;
     const StockUiPiece source{91,12,493,654};
@@ -424,6 +550,25 @@ static void test_panel_contours(){
         }
     }
     cache.begin();
+    {
+        const auto us=keyboard_layout(nullptr,0x0409);
+        const auto de=keyboard_layout(nullptr,0x0407);
+        const auto fr=keyboard_layout(nullptr,0x040c);
+        const auto ru=keyboard_layout(nullptr,0x0419);
+        CHECK(us[16].normal==L'y' && de[16].normal==L'z');
+        CHECK(us[36].upper==L'Z' && de[36].upper==L'Y');
+        CHECK(de[21].upper==L'Ü' && de[47].normal==L'ß');
+        CHECK(fr[11].normal==L'a' && fr[23].normal==L'q' && fr[1].upper==L'2');
+        CHECK(ru[11].normal==L'й' && ru[49].upper==L'Ё');
+        const auto actual=keyboard_layout(GetKeyboardLayout(0),0x0409);
+        bool seen[128]{};
+        for(const auto& k:actual){
+            const auto code=keyboard_scan(k);
+            if(!code){CHECK(k.label);continue;}
+            CHECK(code<128 && !seen[code] && k.normal && k.upper);
+            seen[code]=true;
+        }
+    }
     for(const auto& k:kTextKeyboardKeys)
         cache.include(.045f*k.column,-.045f*(k.row+1),.045f*(k.column+k.columns),-.045f*k.row,.012f);
     const auto keys=cache.finish(.012f);
@@ -1589,6 +1734,15 @@ int main(int argc,char** argv) {
             CHECK(spatial_pie_contains(plane,{0,.1f,.1f}));
             UiVec target{};
             plane.pose.p={0,0,-1.2f};
+            CHECK(!pie_uses_stick({.12f,-.11f,0}) && pie_uses_stick({0,.45f,0}));
+            SpatialPieFacing follow;
+            follow.physical_hand_angles=true;
+            follow.follow_viewer=true;
+            const UiVec center{0,1,-.01f},lean{.32f,1.7f,.06f};
+            follow.begin(center,{0,1.7f,0},0,{});
+            UiQuat facingAfter{};
+            for(int i=0;i<80;i++)facingAfter=follow.update(center,lean,{},.015f);
+            CHECK(ui_dot(ui_rotate(facingAfter,{0,0,1}),ui_unit(lean-center))>.999f);
             CHECK(spatial_pie_ray_contact(plane,{{0,0,0},{}},2.f,target));
             CHECK(ui_length(target-plane.pose.p)<.0001f);
             CHECK(!spatial_pie_ray_contact(plane,{{0,0,0},{}},1.f,target));
@@ -1603,6 +1757,12 @@ int main(int argc,char** argv) {
             plane.visible_regions_only=true;plane.region_count=2;
             plane.regions[0]={450,370,550,410};plane.regions[1]={495,300,525,325};
             const auto at=[&](float x,float y){return plane.pose.p+ui_rotate(plane.pose.q,{(x-500)/1000,(400-y)/1000,0});};
+            plane.visible_regions_only=false;
+            CHECK(spatial_pie_contains(plane,at(500,350)));
+            CHECK(!spatial_pie_over_option(plane,at(500,350)));
+            CHECK(spatial_pie_over_option(plane,at(510,310)));
+            CHECK(spatial_pie_over_option(plane,at(502,390)));
+            plane.visible_regions_only=true;
             for(float x=442.25f;x<=558;x+=.5f)CHECK(spatial_pie_contains(plane,at(x,390))==(x>=450&&x<=550));
             CHECK(!spatial_pie_contains(plane,at(449,390))); // no enlarged option or hand radius
             CHECK(spatial_pie_contains(plane,at(510,310)));
@@ -1743,6 +1903,54 @@ int main(int argc,char** argv) {
                 CHECK(std::abs(god_fraction_scale(god_scale_fraction(scale))-scale)<.0001f);
             }
             for(float distance:{.2f,2.f,20.f,200.f,800.f})CHECK(std::abs(world_info_marker_width(distance)/distance-.042f/1.3f)<.00001f);
+            CHECK(!overview_at_scale(false,58) && overview_at_scale(false,60));
+            CHECK(overview_at_scale(true,58) && !overview_at_scale(true,55));
+            CHECK(selected_tag_opacity(8)==0 && selected_tag_opacity(15)==1);
+            CHECK(selected_tag_opacity(12)==.5f);
+            CHECK(god_surface_in_reach(25.65f,true,true));
+            CHECK(!god_surface_in_reach(25.65f,false,true));
+            CHECK(!god_surface_in_reach(25.65f,true,false));
+            CHECK(god_surface_in_reach(2.f,false,false));
+            CHECK(!god_surface_in_reach(0.f,true,true));
+            CHECK(!god_surface_in_reach(std::numeric_limits<float>::infinity(),true,true));
+            CHECK(god_marker_reach(2.f,25.65f,true)==25.65f);
+            CHECK(god_marker_reach(2.f,25.65f,false)==2.f);
+            CHECK(god_marker_reach(2.f,.76f,true)==.76f);
+            CHECK(god_marker_reach(2.f,.76f,false)==.76f);
+            CHECK(god_marker_reach(2.f,0.f,true)==2.f);
+            CHECK(god_marker_reach(2.f,-1.f,true)==2.f);
+            CHECK(god_tool_reach(false,1,1)==2.f);
+            CHECK(god_tool_reach(true,1,1)==40.f);
+            CHECK(god_tool_reach(true,1,10)==4.f);
+            CHECK(god_tool_reach(true,1,60)==2.f);
+            CHECK(god_tool_reach(true,0,1)==2.f);
+            PieFirstReply reply;
+            reply.start(1000,true);
+            CHECK(reply.waiting(1215,true,false));
+            CHECK(reply.waiting(1442,true,false));
+            CHECK(!reply.waiting(1834,true,true));
+            CHECK(!reply.waiting(1840,true,false));
+            reply.start(2000,true);
+            CHECK(reply.waiting(3499,true,false));
+            CHECK(!reply.waiting(3500,true,false));
+            reply.start(4000,false);
+            CHECK(!reply.waiting(4001,true,false));
+            reply.start(5000,true);
+            CHECK(!reply.waiting(5001,false,false));
+            CHECK(!reply.waiting(5002,true,false));
+            // Sunset Valley. Stock and GPU agreed on the purchased couch
+            // after returning to live mode, 2.42367 m from the controller.
+            const bool previous_seat=god_seating_lesson.exchange(true);
+            CHECK(god_tool_reach(furniture_ray_active(),1.f,4.00027f)>2.42367f);
+            const float seat_reach=god_tool_reach(furniture_ray_active(),1.f,4.00026f);
+            CHECK(pie_world_anchor_in_reach(2.22251f,seat_reach));
+            CHECK(!pie_world_anchor_in_reach(2.22251f,god_current_ray_reach()));
+            CHECK(!pie_world_anchor_in_reach(.01f,seat_reach));
+            CHECK(!pie_world_anchor_in_reach(seat_reach+.1f,seat_reach));
+            CHECK(god_current_ray_reach()==2.f);
+            god_seating_lesson.store(previous_seat);
+            CHECK(!furniture_ray_active());
+            CHECK(god_tool_reach(furniture_ray_active(),1.f,4.00027f)==2.f);
             const float base=god_universal_ray_meters;
             CHECK(god_ray_alpha(0,base)==0&&god_ray_alpha(god_ray_fade_start(),base)==0);
             CHECK(std::abs(god_ray_alpha(god_ray_fade_start()+.05f,base)-.5f)<.00001f);
@@ -1759,6 +1967,37 @@ int main(int argc,char** argv) {
             CHECK(god_ray_alpha(.95f*base,base)==1); // 3D endpoint unchanged
             CHECK(std::abs(god_ray_radius(1)/god_ray_radius(60)-1.5f)<.00001f);
             CHECK(god_ray_radius(god_fraction_scale(.25f))==god_ray_radius(60));
+            const UiVec viewer{0,1.7f,0};
+            for(float distance:{0.f,.39f,.55f,.80f,1.145f,3.f}){
+                const auto p=pie_reading_anchor(viewer+UiVec{0,0,-distance},viewer,{0,0,-1});
+                CHECK(std::abs(ui_length(p-viewer)-std::clamp(distance-.045f,.57f,1.10f))<.0001f);
+            }
+            for(const auto point:{UiVec{-.025f,1.475f,-.327f}, UiVec{0,1.1f,-.62f},
+                                  UiVec{0,.85f,-1.43f}, UiVec{2,1.8f,-5.f}}){
+                const PieReadingTarget pick{point,7};
+                UiVec center{};
+                for(int i=-24;i<=24;++i){
+                    const UiVec eye=viewer+UiVec{i*.01f,i*.002f,-std::abs(i)*.005f};
+                    CHECK(pick.resolve(eye,7,center));
+                    CHECK(ui_dot(ui_unit(center-eye),ui_unit(point-eye))>.999999f);
+                    const auto depth=std::clamp(ui_length(point-eye)-.045f,.57f,1.10f);
+                    CHECK(std::abs(ui_length(center-eye)-depth)<.00001f);
+                }
+                const auto keep=center;
+                CHECK(!pick.resolve(viewer,8,center));
+                CHECK(!pick.resolve(point,7,center));
+                CHECK(ui_length(center-keep)==0);
+                CHECK(pick.resolve(viewer,7,center));
+                CHECK(ui_length(center-pie_reading_anchor(point,viewer,{0,0,-1}))<.00001f);
+            }
+            for(auto target:{UiVec{.05f,.52f,-.1f}, UiVec{-.35f,1.21f,-.46f},UiVec{0,0,-12},UiVec{0,1.68f,0}}){
+                const auto spot=pie_reading_anchor(target,viewer,{0,0,-1});
+                CHECK(ui_length(spot-viewer)>=.5699f && ui_length(spot-viewer)<=1.1001f);
+                SpatialPieFacing f;f.physical_hand_angles=true;
+                const auto q=f.begin(spot,viewer,0,viewer);
+                CHECK(ui_dot(ui_rotate(q,{0,0,1}),ui_unit(viewer-spot))>.999f);
+                CHECK(std::abs(ui_rotate(q,{0,1,0}).x)<.001f);
+            }
             SpatialPieFacing facing;const UiVec anchor{.12f,1.52f,-.51f},head{0,1.7f,0};
             const UiVec hand=anchor+UiVec{0,0,.12f};
             const auto initial=facing.begin(anchor,head,0,hand);
@@ -1844,6 +2083,59 @@ int main(int argc,char** argv) {
             OpenXRControllerSnapshot s;s.session_focused=s.sample_complete=true;s.reference_space_generation=3;
             for(unsigned h=0;h<2;++h){auto& hand=s.hands[h];hand.grip.action_active=hand.grip.position_tracked=hand.grip.orientation_tracked=true;
                 hand.grip.position_x=h?.2f:-.2f;hand.grip.position_z=-.5f;hand.grip.position_y=-.3f;hand.stick_active=true;}
+            {
+                EntryZoomTarget target;
+                target.consider({0,-1,-5},{},{0,0,-1},true);
+                target.consider({0,-10,5},{},{0,0,-1},true);
+                CHECK(!target.valid);
+                target.consider({0,-10,-20},{},{0,0,-1},false);
+                CHECK(target.ready(0,0,149) && !target.ready(0,0,150));
+                CHECK(!target.ready(1,0,0) && !target.ready(0,1,0));
+                auto pair=s;
+                GodNavigation entry;
+                entry.scale=32.f;
+                const auto update=[&](float span,bool held) {
+                    for(int i=0;i<2;++i){
+                        pair.hands[i].grip.position_x=(i ? .5f : -.5f)*span;
+                        pair.hands[i].grip_pressed=held;
+                    }
+                    god_navigation_update(entry,pair,{false,false},{},0,1,.016f,&target.at);
+                };
+                update(.16f,false);
+                for(int i=0;i<14;++i)update(.16f,true);
+                CHECK(ui_length(entry.offset)<.001f);
+                const UiVec pin=target.at;
+                target.at.x=50.f; // Looking elsewhere cannot redirect an active gesture.
+                update(.4f,true);
+                CHECK(entry.offset.y<-100.f);
+                CHECK(ui_length(entry.offset+pin*entry.scale-pin*32.f)<.01f);
+                update(.16f,true);
+                CHECK(ui_length(entry.offset)<.01f);
+                update(.16f,false);
+            }
+            for (float initial : {0.f, .087f, .10f}) {
+                auto pair=s;
+                GodNavigation close;
+                close.scale=32.f;
+                const auto update=[&](float span,bool grip) {
+                    for(int i=0;i<2;++i){
+                        pair.hands[i].grip.position_x=(i ? .5f : -.5f)*span;
+                        pair.hands[i].grip_pressed=grip;
+                    }
+                    god_navigation_update(close,pair,{false,false},{},0,1,.016f);
+                };
+                update(initial,false);
+                for(int i=0;i<14;++i)update(initial,true);
+                CHECK(close.second==1 && close.scale==32.f);
+                update(.097f,true);
+                CHECK(close.scale==32.f);
+                update(.34f,true);
+                CHECK(close.scale<31.f);
+                update(.04f,true);
+                CHECK(std::abs(close.scale-32.f)<.001f);
+                update(.04f,false);
+                CHECK(close.owner<0);
+            }
             GodNavigation n;god_navigation_update(n,s,{false,false},{},0,1,.016f);
             s.hands[0].grip_pressed=true;god_navigation_update(n,s,{false,false},{},0,1,.016f);
             s.hands[1].grip_pressed=true;for(unsigned i=0;i<6;++i)god_navigation_update(n,s,{false,false},{},0,1,.016f);
@@ -2033,6 +2325,8 @@ int main(int argc,char** argv) {
             CHECK(ts3vr::lesson_display_text(ts3vr::lesson_device_text(L"[[Stick|Pad]]~Tip",0))==L"Stick\n\nTip");
             CHECK(ts3vr::lesson_device_text(L"A [[Stick|Pad]] B",3)==L"A Pad B");
             CHECK(ts3vr::lesson_device_text(L"A [[Stick|Pad]] B",4)==L"A Stick B");
+            CHECK(ts3vr::lesson_variant_text(L"[[Left|Right]] palm",false)==L"Left palm");
+            CHECK(ts3vr::lesson_variant_text(L"[[Left|Right]] palm",true)==L"Right palm");
             const auto welcome=ts3vr::entry_greeting_bounds(Crop{4,525,336,842});
             CHECK(welcome.top==623 && welcome.bottom==904 && welcome.left==4 && welcome.right==336);
             const auto original=ts3vr::entry_greeting_bounds(Crop{4,522,336,842});
