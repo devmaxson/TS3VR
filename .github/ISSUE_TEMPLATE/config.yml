@@ -1,1 +1,5 @@
 blank_issues_enabled: false
+contact_links:
+  - name: Help and feedback on Discord
+    url: https://discord.gg/KzWw8BFdrS
+    about: Use the TS3VR help and bugs channel for problems or the ideas and feedback channel for suggestions. One report is enough.

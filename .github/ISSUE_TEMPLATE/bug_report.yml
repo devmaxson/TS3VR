@@ -6,12 +6,17 @@ body:
     attributes:
       value: |
         This issue is public. Describe what you were doing and what happened.
-        Keep reports, file paths, screenshots, account details and saves private.
+        If setup failed, include the error message. You don't need a game log.
+        For a problem in VR, close the game and choose **Logs** in setup (0.9.1 or later).
+        Check **TS3VR-Latest.log** or, if you restarted once, **TS3VR-Previous.log**.
+        You can also press **Windows + R** and enter `%LOCALAPPDATA%\TS3VR\Logs`.
+        Remove personal information before attaching a file. One log is enough.
+        If you can't find a log, please report the bug anyway. Keep **TS3VR-Support.txt** private.
   - type: input
     id: version
     attributes:
       label: TS3VR version and game version
-      placeholder: "e.g. 0.9.0 and 1.67.2.024037"
+      placeholder: "e.g. 0.9.1 and 1.67.2.024037"
     validations:
       required: true
   - type: dropdown
@@ -41,12 +46,12 @@ body:
     id: vr
     attributes:
       label: Headset, OpenXR runtime and graphics card model
-      description: Optional. Use product names only. Do not include any device IDs.
+      description: If you know them, include the connection method and any other mods you use. Omit device IDs.
   - type: textarea
     id: steps
     attributes:
       label: What did you do, what did you expect, and what happened?
-      description: Include a short error code if available. Do not paste a full error message containing paths.
+      description: Can you reproduce it? Did you see the same thing on your monitor and in your headset? A short video or the relevant game log can help.
     validations:
       required: true
   - type: checkboxes
@@ -54,5 +59,5 @@ body:
     attributes:
       label: Before posting
       options:
-        - label: I removed private information and did not attach logs or game files.
+        - label: I removed personal information and left out game files, saves and TS3VR-Support.txt.
           required: true
