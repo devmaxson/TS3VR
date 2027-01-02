@@ -94,10 +94,6 @@ Since 0.9.1, TS3VR keeps a separate log for each of your last two game sessions.
 
 You can also open the TS3VR setup and choose **Logs**. Select the same log and choose **Copy file** to paste it into your report or **Show file in folder** to find it.
 
-TS3VR saves technical events as you play. No key press is needed. The log stays on your PC. It contains no screenshots and is never uploaded automatically.
-
-**Still on 0.9.0?** Choose **View report → Show file in folder** in the old setup. **TS3VR-Support.txt** contains setup and game history. Only share it privately if I ask for it.
-
 Please remove any personal info from logs, screenshots and videos before sharing them publicly. If you can't find a log, you can still report the bug. See [Privacy](PRIVACY.md) and [Security](SECURITY.md).
 
 Happy Simming!
