@@ -140,6 +140,9 @@ namespace TS3VR.WorldInfo
         // so the desktop camera's distance/screen-edge tests do not gate them.
         private static int LiveMarkerVisibility(IMapTag tag)
         {
+            // Keep the real selected tag (including its container position)
+            // available to the distance fade, even between manual map requests.
+            if (tag.TagType == MapTagType.SelectedSim) return 3;
             if (tag.AlwaysShow) return 1;
             if (tag.IsSimInContainer) return 0;
             IOpportunityMapTag opportunity = tag as IOpportunityMapTag;

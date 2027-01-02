@@ -12,7 +12,63 @@ public sealed partial class Bridge {
     // The native renderer requests a refresh only for an existing bubble.
     // The game remains the sole owner of step completion and tutorial exit.
     public static volatile int LessonWake,LessonStep,LessonInput;
-    public static string LessonHint, LessonWelcome, LessonSeatStick;
+    public static string LessonHint, LessonWelcome, LessonSeatStick, LessonOverview, LessonTags;
+    public static volatile bool NotificationMapHint;
+    // Use the player's own localized reminder text. In several languages
+    // "Map View" is inflected or absent from the stadium and sale prompts.
+    private static readonly ulong[] mapReminders = new ulong[] {
+        0x02078fb75dd56dfeUL, 0x84b15c8c886d363cUL, 0x86a3feee8f263bffUL,
+        0xd50963a67be5fd32UL, 0xc2136fcc0728fd61UL, 0xf587d885e959203fUL,
+        0xe605564ded11d64eUL, 0x278d8c8b27235febUL, 0xed3fc05ce4470acfUL
+    };
+    private static string[] reminderParts;
+    private static string lastMapMessage;
+    private static bool lastMapMatch;
+    private static string FixedPart(string text) {
+        if(String.IsNullOrEmpty(text))return null;
+        string best="";
+        int begin=0;
+        for(int i=0;i<=text.Length;++i){
+            if(i<text.Length && text[i]!='{')continue;
+            string part=text.Substring(begin,i-begin).Trim();
+            if(part.Length>best.Length)best=part;
+            if(i==text.Length)break;
+            i=text.IndexOf('}',i);
+            if(i<0)break;
+            begin=i+1;
+        }
+        return best.Length>=8?best:null;
+    }
+    private static bool MentionsMap(string message) {
+        if(reminderParts==null){
+            string[] parts=new string[mapReminders.Length+3];
+            parts[0]=UiLabel("MapViewTerm");
+            parts[1]="Map View";
+            parts[2]=StringTable.GetLocalizedString(0x2ea01e6e9d4fc716UL);
+            for(int i=0;i<mapReminders.Length;++i){
+                try { parts[3+i]=FixedPart(StringTable.GetLocalizedString(mapReminders[i])); }
+                catch { parts[3+i]=null; }
+            }
+            reminderParts=parts;
+        }
+        foreach(string part in reminderParts){
+            if(!String.IsNullOrEmpty(part) && message.IndexOf(part,StringComparison.OrdinalIgnoreCase)>=0)return true;
+        }
+        return false;
+    }
+    private static bool IsMapReminder(Notification page) {
+        try {
+            if(!VrEnabled || !(page is StyledNotification))return false;
+            Text area=Value(page,"mTextArea") as Text;
+            string message=area==null?null:area.Caption;
+            if(String.IsNullOrEmpty(message))return false;
+            if(message!=lastMapMessage){
+                lastMapMatch=MentionsMap(message);
+                lastMapMessage=message;
+            }
+            return lastMapMatch;
+        }catch { return false; }
+    }
     private static int lastLessonStep;
     private static FieldInfo lessonState,lessonInstance,lessonCamera;
     private static void LessonTick(){
@@ -50,6 +106,7 @@ public sealed partial class Bridge {
         case Sims3.Gameplay.Tutorial.TutorialStates.SatOnCouch:step=15;key="LessonSit";break;
         case Sims3.Gameplay.Tutorial.TutorialStates.UnPaused:step=16;key="LessonPlay";break;
         case Sims3.Gameplay.Tutorial.TutorialStates.CouchSelected:step=17;key="LessonChoose";break;
+        case Sims3.Gameplay.Tutorial.TutorialStates.ReturnedToLiveMode:step=21;key="LessonLive";break;
         }
         // Publish VR instructions independently of the animated Stock caption.
         // Never overwrite the desktop text or resize the game's controls.
@@ -114,6 +171,8 @@ public sealed partial class Bridge {
             DrawerTip=UiLabel("VisibilityToggle");
                 LessonWelcome=UiLabel("LessonWelcome");
                 LessonSeatStick=UiLabel("LessonSeatStick");
+                LessonOverview=UiLabel("LessonOverview");
+                LessonTags=UiLabel("LessonTags");
         }
     }
     public static ulong HoverObject;
@@ -349,6 +408,7 @@ public sealed partial class Bridge {
 #endif
     }
     private static void NotificationPageTick(){
+        bool mapHint=false;
         int count=0,index=0,current=0,maximum=0,window=0,top=0,bottom=0,maxBottom=0,error=0;
         try {
             object manager=Field(typeof(NotificationManager),"sNotificationManager").GetValue(null);
@@ -375,7 +435,7 @@ public sealed partial class Bridge {
                             if(height>0&&height<2048){
                                 maximum=Math.Max(maximum,height);
                                 maxBottom=Math.Max(maxBottom,(int)Math.Ceiling(area.BottomRight.y));
-                                if(i==index){current=height;window=(int)Handle(pageWindow);
+                                if(i==index){mapHint=IsMapReminder(page);current=height;window=(int)Handle(pageWindow);
                                     top=(int)Math.Floor(area.TopLeft.y);bottom=(int)Math.Ceiling(area.BottomRight.y);}
                             }
                         }
@@ -388,6 +448,8 @@ public sealed partial class Bridge {
         NotificationPageHeight=current;NotificationMaxPageHeight=maximum;NotificationPageWindow=window;
         NotificationPageTop=top;NotificationPageBottom=bottom;NotificationMaxPageBottom=maxBottom;
         NotificationPageError=error;
+        NotificationMapHint=mapHint && error==0;
+        if(!NotificationMapHint && window==0)lastMapMessage=null;
         ++NotificationPageEpoch;
     }
 }}
